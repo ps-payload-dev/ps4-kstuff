@@ -27,7 +27,6 @@ along with this program; see the file COPYING. If not, see
 #define KSTUFF_PATCH_COUNT 3
 #define KSTUFF_SHELLCORE_COUNT 17
 
-/* Scene-Collective/ps4-hen. */
 struct kstuff_symbols {
   uint32_t XFAST_SYSCALL_addr;
   uint32_t M_TEMP_addr;

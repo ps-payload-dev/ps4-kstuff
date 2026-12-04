@@ -15,10 +15,6 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.
 */
 
-// Adapted from EchoStretch/ps4-hen-vtx, commit
-// 5e83743ebca4eb7b096fd00eece3152fdf4b19b5. FSELF/FPKG work by flatz, xvortex,
-// SiSTRo and the PS4-HEN contributors.
-
 #include <stddef.h>
 #include <stdint.h>
 
@@ -372,7 +368,6 @@ PAYLOAD_CODE int my_sceSblAuthMgrSmLoadSelfBlock__sceSblServiceMailbox(
         memcpy((char *)segment_data_cpu_va,
                (char *)cur_data_cpu_va + data_offset, size1);
 
-        // thanks to kiwidog & Al-Azif
         if (cur_data2_cpu_va)
           memcpy((char *)segment_data_cpu_va + size1, (char *)cur_data2_cpu_va,
                  data_size - size1);

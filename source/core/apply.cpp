@@ -48,7 +48,6 @@ int kstuff_apply() {
         fw->version / 100, fw->version % 100);
   }
 
-  // ps4-hen's installer applies exploit_fixes() before installing kpayload.
   if (kstuff_apply_exploit_fixes(base, fw->version)) {
     int failed = errno ? errno : EIO;
     kstuff_log("[Kstuff] ps4-hen exploit fixes incomplete: errno=%d (%s)\n",

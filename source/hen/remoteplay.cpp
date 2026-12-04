@@ -26,8 +26,6 @@ extern "C" {
 #include "ptrace.h"
 }
 
-/* Scene-Collective/ps4-hen, Remote
- * Play patches (credits there to Aida). */
 struct remoteplay_offsets {
   uint32_t version, menu, flag, branch;
 };

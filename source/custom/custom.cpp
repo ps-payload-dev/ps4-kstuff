@@ -18,11 +18,6 @@ along with this program; see the file COPYING. If not, see
 #include "patches.h"
 #include <cerrno>
 
-/*
- * Runs every patch that is not part of ps4-hen. The daily ps4-hen sync never
- * touches this directory, so add new custom patches here and register them in
- * this function.
- */
 int kstuff_apply_custom(uintptr_t base, uint32_t version) {
   int error = 0;
 
