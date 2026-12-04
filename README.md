@@ -12,7 +12,7 @@ Installs the FSELF/FPKG kernel hooks and kernel patches, patches SceShellCore so
 | `source/hen/` | Patches ported from ps4-hen: installer exploit fixes, ShellCore and Remote Play |
 | `source/custom/` | Patches that are not part of ps4-hen, such as the kernel crash log. The ps4-hen sync never touches this folder |
 | `source/generated/` | Per-firmware tables generated from ps4-hen by `tools/generate_tables.py` |
-| `kernel/` | Kernel payload: FSELF/FPKG hooks, built with the host `gcc` into `kstuff-kernel.bin` |
+| `kernel/` | Kernel payload: FSELF/FPKG hooks, built with the host `gcc` into `ps4-kstuff-kernel.bin` |
 | `payload/` | The runnable payload: `runner.c` (ELF entry) and `bootstrap.c` with `bootstrap.x` (BIN loader) |
 | `vendor/ps4-hen/` | Kernel helper headers copied unmodified from [Scene-Collective/ps4-hen](https://github.com/Scene-Collective/ps4-hen), and the `UPSTREAM` file that records the synced commit |
 | `tools/` | `sync_hen.sh` pulls ps4-hen and `generate_tables.py` builds the tables |
@@ -43,9 +43,9 @@ make PTRACE_DIR=../lib-ptrace BUILD=build
 | Output | Path |
 | --- | --- |
 | Library | `$(BUILD)/lib/libkstuff.a` |
-| Runnable ELF | `$(BUILD)/bin/kstuff.elf` |
-| Runnable BIN | `$(BUILD)/bin/kstuff.bin` |
-| Kernel payload | `$(BUILD)/bin/kstuff-kernel.bin` and `.elf` |
+| Runnable ELF | `$(BUILD)/bin/ps4-kstuff.elf` |
+| Runnable BIN | `$(BUILD)/bin/ps4-kstuff.bin` |
+| Kernel payload | `$(BUILD)/bin/ps4-kstuff-kernel.bin` |
 
 `make` builds all of the above. Build one at a time with `make lib`, `make elf`,
 `make bin` or `make kernel`. The ELF and BIN need a built [lib-ptrace][ptrace]
@@ -54,21 +54,21 @@ the kernel payload and needs nothing but a host `gcc`.
 
 ## Running
 
-`kstuff.elf` is a standalone payload. It patches the kernel ptrace checks with
+`ps4-kstuff.elf` is a standalone payload. It patches the kernel ptrace checks with
 `patch_ps4_ptrace()`, then calls `kstuff_apply()` and prints each step. Send it to
 an ELF loader running on the console, for example on port 9021:
 
 ```sh
 PS4_HOST=ps4
-nc -q0 "$PS4_HOST" 9021 < build/bin/kstuff.elf
+nc -q0 "$PS4_HOST" 9021 < build/bin/ps4-kstuff.elf
 ```
 
-`kstuff.bin` is the same payload for BIN loaders. It is a small position
-independent bootstrap with `kstuff.elf` embedded, whose entry point is at byte
+`ps4-kstuff.bin` is the same payload for BIN loaders. It is a small position
+independent bootstrap with `ps4-kstuff.elf` embedded, whose entry point is at byte
 zero, so it can be sent to a BIN loader on port 9020:
 
 ```sh
-nc -q0 "$PS4_HOST" 9020 < build/bin/kstuff.bin
+nc -q0 "$PS4_HOST" 9020 < build/bin/ps4-kstuff.bin
 ```
 
 To use kstuff from your own payload instead, link `libkstuff.a` and

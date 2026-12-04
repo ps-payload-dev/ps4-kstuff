@@ -18,10 +18,10 @@ body:
     attributes:
       label: What are you using?
       options:
-        - kstuff.elf
-        - kstuff.bin
+        - ps4-kstuff.elf
+        - ps4-kstuff.bin
         - libkstuff.a in my own payload
-        - Kernel payload (kstuff-kernel.bin)
+        - Kernel payload (ps4-kstuff-kernel.bin)
         - Build or sync tooling
     validations:
       required: true

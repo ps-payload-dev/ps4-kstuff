@@ -18,6 +18,9 @@ along with this program; see the file COPYING. If not, see
 OUTPUT_FORMAT("elf64-x86-64")
 OUTPUT_ARCH(i386:x86-64)
 ENTRY(kstuff_kernel_start)
+PHDRS {
+  payload PT_LOAD FLAGS(5);
+}
 SECTIONS {
   . = 0;
   .payload : {
@@ -28,7 +31,7 @@ SECTIONS {
     *(.payload_bss .bss .bss.* COMMON)
     BYTE(0)
     __image_end = .;
-  }
+  } :payload
   ASSERT(SIZEOF(.payload) <= 0x10000, "kstuff exceeds the reserved resident region")
   /DISCARD/ : { *(.comment .note* .eh_frame* .interp .gnu*) }
 }

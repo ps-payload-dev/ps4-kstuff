@@ -17,10 +17,10 @@ OBJCOPY ?= objcopy
 BUILD ?= build
 OBJ := $(BUILD)/obj/kstuff
 LIB := $(BUILD)/lib/libkstuff.a
-KERNEL_ELF := $(BUILD)/bin/kstuff-kernel.elf
-KERNEL_BIN := $(BUILD)/bin/kstuff-kernel.bin
-ELF := $(BUILD)/bin/kstuff.elf
-BIN := $(BUILD)/bin/kstuff.bin
+KERNEL_ELF := $(OBJ)/kernel/kernel.elf
+KERNEL_BIN := $(BUILD)/bin/ps4-kstuff-kernel.bin
+ELF := $(BUILD)/bin/ps4-kstuff.elf
+BIN := $(BUILD)/bin/ps4-kstuff.bin
 PTRACE_LIB := $(PTRACE_DIR)/build/ps4/libptrace.a
 LOADER_ELF := $(OBJ)/payload/bootstrap.elf
 GEN := $(BUILD)/generated/kstuff_kernel.h
@@ -46,6 +46,7 @@ $(KERNEL_ELF): $(KERNELOBJ) kernel/linker.x
 	@mkdir -p $(dir $@)
 	$(KERNEL_CC) -nostdlib -nostartfiles -no-pie -Wl,--build-id=none,-T,kernel/linker.x $(KERNELOBJ) -o $@
 $(KERNEL_BIN): $(KERNEL_ELF)
+	@mkdir -p $(dir $@)
 	$(OBJCOPY) -O binary --only-section=.payload $< $@
 $(GEN): $(KERNEL_BIN)
 	@mkdir -p $(dir $@)
