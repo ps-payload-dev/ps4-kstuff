@@ -12,7 +12,7 @@ Installs the FSELF/FPKG kernel hooks and kernel patches, patches SceShellCore so
 | `source/hen/` | Patches ported from ps4-hen: installer exploit fixes, ShellCore and Remote Play |
 | `source/custom/` | Patches that are not part of ps4-hen, such as the kernel crash log. The ps4-hen sync never touches this folder |
 | `source/generated/` | Per-firmware tables generated from ps4-hen by `tools/generate_tables.py` |
-| `kernel/` | Kernel payload: FSELF/FPKG hooks, built with the host `gcc` into `ps4-kstuff-kernel.bin` |
+| `kernel/` | Kernel payload: FSELF/FPKG hooks, built with the host `gcc` and embedded in `libkstuff.a` |
 | `payload/` | The runnable payload: `runner.c` (ELF entry) and `bootstrap.c` with `bootstrap.x` (BIN loader) |
 | `vendor/ps4-hen/` | Kernel helper headers copied unmodified from [Scene-Collective/ps4-hen](https://github.com/Scene-Collective/ps4-hen), and the `UPSTREAM` file that records the synced commit |
 | `tools/` | `sync_hen.sh` pulls ps4-hen and `generate_tables.py` builds the tables |
@@ -45,7 +45,6 @@ make PTRACE_DIR=../lib-ptrace BUILD=build
 | Library | `$(BUILD)/lib/libkstuff.a` |
 | Runnable ELF | `$(BUILD)/bin/ps4-kstuff.elf` |
 | Runnable BIN | `$(BUILD)/bin/ps4-kstuff.bin` |
-| Kernel payload | `$(BUILD)/bin/ps4-kstuff-kernel.bin` |
 
 `make` builds all of the above. Build one at a time with `make lib`, `make elf`,
 `make bin` or `make kernel`. The ELF and BIN need a built [lib-ptrace][ptrace]

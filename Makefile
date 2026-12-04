@@ -18,7 +18,7 @@ BUILD ?= build
 OBJ := $(BUILD)/obj/kstuff
 LIB := $(BUILD)/lib/libkstuff.a
 KERNEL_ELF := $(OBJ)/kernel/kernel.elf
-KERNEL_BIN := $(BUILD)/bin/ps4-kstuff-kernel.bin
+KERNEL_BIN := $(OBJ)/kernel/kernel.bin
 ELF := $(BUILD)/bin/ps4-kstuff.elf
 BIN := $(BUILD)/bin/ps4-kstuff.bin
 PTRACE_LIB := $(PTRACE_DIR)/build/ps4/libptrace.a
@@ -46,7 +46,6 @@ $(KERNEL_ELF): $(KERNELOBJ) kernel/linker.x
 	@mkdir -p $(dir $@)
 	$(KERNEL_CC) -nostdlib -nostartfiles -no-pie -Wl,--build-id=none,-T,kernel/linker.x $(KERNELOBJ) -o $@
 $(KERNEL_BIN): $(KERNEL_ELF)
-	@mkdir -p $(dir $@)
 	$(OBJCOPY) -O binary --only-section=.payload $< $@
 $(GEN): $(KERNEL_BIN)
 	@mkdir -p $(dir $@)

@@ -21,7 +21,7 @@ body:
         - ps4-kstuff.elf
         - ps4-kstuff.bin
         - libkstuff.a in my own payload
-        - Kernel payload (ps4-kstuff-kernel.bin)
+        - Kernel payload (kernel/)
         - Build or sync tooling
     validations:
       required: true
