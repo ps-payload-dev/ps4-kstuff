@@ -60,15 +60,30 @@ jobs:
             echo "new=$new"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Cache the libc++ sources
+        if: steps.sync.outputs.changed == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ps-payload-sdk
+          key: ps-payload-sdk-libcxx-23.1.4
+
       - name: Set up both SDKs
         if: steps.sync.outputs.changed == 'true'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-18 lld-18
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+          sudo apt-get install -y llvm-23 llvm-23-dev lld-23 cmake
           git clone --depth 1 https://github.com/ps-payload-dev/sdk.git "$RUNNER_TEMP/sdk"
           make -C "$RUNNER_TEMP/sdk" DESTDIR="$RUNNER_TOOL_CACHE/ps-payload-sdk" clean install
           echo "PS4_PAYLOAD_SDK=$RUNNER_TOOL_CACHE/ps-payload-sdk/ps4" >> "$GITHUB_ENV"
           echo "PS5_PAYLOAD_SDK=$RUNNER_TOOL_CACHE/ps-payload-sdk/ps5" >> "$GITHUB_ENV"
+
+      - name: Add libc++ to the PS4 SDK
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          PS4_PAYLOAD_SDK="$RUNNER_TOOL_CACHE/ps-payload-sdk/ps4" \
+            "$RUNNER_TEMP/sdk/libcxx.sh" ps4
 
       - name: Get lib-ptrace
         if: steps.sync.outputs.changed == 'true'
