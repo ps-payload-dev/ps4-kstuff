@@ -57,6 +57,7 @@ done
 
 cp "$stage/source/generated/firmware_table.inc" source/generated/firmware_table.inc
 cp "$stage/source/generated/remoteplay_table.inc" source/generated/remoteplay_table.inc
+cp "$stage/source/generated/parity_table.inc" source/generated/parity_table.inc
 cp "$stage/source/generated/exploit_fixes_table.inc" source/generated/exploit_fixes_table.inc
 
 printf '%s\n%s\n' "$UPSTREAM_URL" "$commit" > vendor/ps4-hen/UPSTREAM

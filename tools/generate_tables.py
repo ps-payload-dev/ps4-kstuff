@@ -64,6 +64,15 @@ SHELLCORE = [
 
 REMOTE_PLAY = ["remote_play_menu_patch", "SceRemotePlay_patch1", "SceRemotePlay_patch2"]
 
+PARITY = [
+    "enable_psvr_patch",
+    "debug_trophies_patch",
+    "disable_screenshot_patch",
+    "CreateUserForIDU_patch",
+    "sceSblRcMgrIsAllowDebugMenuForSettings_patch",
+    "sceSblRcMgrIsStoreMode_patch",
+]
+
 # ps4-hen's own offset files are wrong for these; each was independently verified
 # against the real decrypted kernel/exploit image.
 VERIFIED_OFFSETS = {
@@ -413,6 +422,12 @@ def remote_play_entry(version, offsets):
     return f"{{{version}, {values}}},"
 
 
+def parity_entry(version, offsets):
+    values = ", ".join(hexv(need(offsets, name, version)) for name in PARITY)
+
+    return f"{{{version}, {values}}},"
+
+
 def main():
     if len(sys.argv) not in (2, 3):
         fail("usage: generate_tables.py <ps4-hen checkout> [output directory]")
@@ -437,7 +452,7 @@ def main():
 
     installer = read_installer(hen / "installer" / "include" / "offsets.h")
     symbols = symbol_names()
-    firmware, remote_play = [], []
+    firmware, remote_play, parity = [], [], []
 
     for source in sources:
         version = int(source.stem)
@@ -447,10 +462,11 @@ def main():
 
         firmware.append(firmware_entry(version, offsets, installer, symbols))
         remote_play.append(remote_play_entry(version, offsets))
+        parity.append(parity_entry(version, offsets))
 
     exploit_fixes = read_exploit_fixes(hen / "installer" / "source" / "kpayloads.c", set(versions))
 
-    for name, rows in (("firmware_table.inc", firmware), ("remoteplay_table.inc", remote_play)):
+    for name, rows in (("firmware_table.inc", firmware), ("remoteplay_table.inc", remote_play), ("parity_table.inc", parity)):
         with open(output / "source" / "generated" / name, "w", newline="\n") as out:
             out.write("\n".join(rows) + "\n")
 

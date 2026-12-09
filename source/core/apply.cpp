@@ -85,6 +85,7 @@ int kstuff_apply() {
   }
 
   kstuff_remote_play(fw->version);
+  kstuff_hen_parity(fw->version);
 
   if (error) {
     errno = error;
