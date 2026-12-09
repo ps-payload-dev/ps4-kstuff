@@ -1,7 +1,7 @@
 # ps4-kstuff
 A library of patches for PS4 derived from the work of [PS4-HEN](https://github.com/Scene-Collective/ps4-hen) by [Scene Collective](https://github.com/Scene-Collective)
 
-Installs the FSELF/FPKG kernel hooks and kernel patches, patches SceShellCore so packages and system versions are accepted, enables the kernel crash log, applies the Remote Play patches, and applies the ps4-hen PSVR, debug trophies, screenshot, debug settings menu and CreateUserForIDU patches. The firmwares in `source/generated/firmware_table.inc` are supported (4.74 to 14.04 at the moment); anything else is left untouched.
+Installs the FSELF/FPKG kernel hooks and kernel patches, patches SceShellCore so packages and system versions are accepted, enables the kernel crash log, applies the Remote Play patches, and applies the ps4-hen PSVR, debug trophies, screenshot, debug settings menu and CreateUserForIDU patches, the kernel patches (UART, copyin, copyout, copyinstr, setlogin, debug settings errors, directory depth limit, mmap and ASLR) and update blocking. The firmwares in `source/generated/firmware_table.inc` are supported (4.74 to 14.04 at the moment); anything else is left untouched.
 
 ## Layout
 

@@ -20,6 +20,9 @@ along with this program; see the file COPYING. If not, see
 #include <cerrno>
 #include <cstring>
 #include <ps4/kernel.h>
+#include <sys/mount.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 extern "C" {
 #include "ptrace.h"
@@ -83,6 +86,22 @@ static unsigned apply(pid_t pid, uintptr_t base, const char *where,
   return done;
 }
 
+static void block_updates() {
+  static const char *markers[] = {"/update/PS4UPDATE.PUP",
+                                  "/update/PS4UPDATE.PUP.net.temp"};
+
+  for (const char *marker : markers) {
+    unlink(marker);
+    rmdir(marker);
+    mkdir(marker, 0777);
+  }
+
+  if (unmount("/update", 0x80000) < 0 && unmount("/update", 0) < 0)
+    kstuff_log("[Parity] /update could not be unmounted (errno=%d)\n", errno);
+  else
+    kstuff_log("[Parity] Firmware updates blocked\n");
+}
+
 void kstuff_hen_parity(uint32_t version) {
   const parity_offsets *fw = nullptr;
 
@@ -126,6 +145,8 @@ void kstuff_hen_parity(uint32_t version) {
   const uint8_t sys_lengths[] = {6, 6};
   unsigned sys_done = apply(ui, sys_base, "libkernel_sys", sys_targets,
                             sys_bytes, sys_lengths, 2);
+
+  block_updates();
 
   kstuff_log("[Parity] ShellCore %u of 3, ShellUI %u of 1, debug settings %u "
              "of 2\n",

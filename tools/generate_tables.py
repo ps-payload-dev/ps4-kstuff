@@ -73,6 +73,23 @@ PARITY = [
     "sceSblRcMgrIsStoreMode_patch",
 ]
 
+INSTALLER_KERNEL = [
+    "UART_PATCH",
+    "COPYIN_PATCH_1",
+    "COPYIN_PATCH_2",
+    "COPYOUT_PATCH_1",
+    "COPYOUT_PATCH_2",
+    "COPYINSTR_PATCH_1",
+    "COPYINSTR_PATCH_2",
+    "COPYINSTR_PATCH_3",
+    "SETLOGIN_PATCH",
+    "DEBUG_SETTINGS_ERROR_PATCH_1",
+    "DEBUG_SETTINGS_ERROR_PATCH_2",
+    "DEPTH_LIMIT_PATCH",
+]
+
+LIBPS4_KERNEL = ["MMAP_SELF_1", "MMAP_SELF_2", "MMAP_SELF_3", "DISABLE_ASLR"]
+
 # ps4-hen's own offset files are wrong for these; each was independently verified
 # against the real decrypted kernel/exploit image.
 VERIFIED_OFFSETS = {
@@ -125,7 +142,7 @@ def read_offsets(path):
 
 
 def read_installer(path):
-    names = {"PMAP_PROTECT", "PMAP_PROTECT_P", "PMAP_STORE"} | {name for name, _ in PATCHES}
+    names = {"PMAP_PROTECT", "PMAP_PROTECT_P", "PMAP_STORE"} | {name for name, _ in PATCHES} | set(INSTALLER_KERNEL)
     table = {}
 
     for version, name, value in re.findall(r"#define\s+K(\d+)_(\w+)\s+(0[xX][0-9A-Fa-f]+)", path.read_text()):
@@ -138,6 +155,46 @@ def read_installer(path):
             table[key] = int(value, 16)
 
     return table
+
+
+def read_libps4(path):
+    table = {}
+
+    for version, name, value in re.findall(r"#define\s+K(\d+)_(\w+)\s+(0[xX][0-9A-Fa-f]+)", path.read_text()):
+        if name in LIBPS4_KERNEL:
+            table[(int(version), name)] = int(value, 16)
+
+    return table
+
+
+def kernel_text_patches(version, installer, libps4):
+    def value(table, name):
+        key = (version, name)
+
+        if key not in table:
+            fail(f"{version}: K{version}_{name} is missing")
+
+        return table[key]
+
+    patches = [(value(installer, "UART_PATCH"), [0x00])]
+
+    for name in ("COPYIN", "COPYOUT", "COPYINSTR"):
+        patches.append((value(installer, f"{name}_PATCH_1"), [0xEB, 0x00]))
+
+        if version >= 550:
+            patches.append((value(installer, f"{name}_PATCH_2"), [0xEB, 0x01]))
+
+    patches.append((value(installer, "COPYINSTR_PATCH_3"), [0xEB, 0x00]))
+    patches.append((value(installer, "SETLOGIN_PATCH"), [0x48, 0x31, 0xC0, 0xEB, 0x00]))
+    patches.append((value(installer, "DEBUG_SETTINGS_ERROR_PATCH_1"), [0x00] * 4))
+    patches.append((value(installer, "DEBUG_SETTINGS_ERROR_PATCH_2"), [0x00] * 4))
+    patches.append((value(installer, "DEPTH_LIMIT_PATCH"), [0x40]))
+    patches.append((value(libps4, "MMAP_SELF_1"), [0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3]))
+    patches.append((value(libps4, "MMAP_SELF_2"), [0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3]))
+    patches.append((value(libps4, "MMAP_SELF_3"), [0x31, 0xC0, 0xEB, 0x01]))
+    patches.append((value(libps4, "DISABLE_ASLR"), [0xEB, 0x00] if version < 600 or version > 755 else [0xEB]))
+
+    return patches
 
 
 def condition_matches(condition, version):
@@ -429,11 +486,12 @@ def parity_entry(version, offsets):
 
 
 def main():
-    if len(sys.argv) not in (2, 3):
-        fail("usage: generate_tables.py <ps4-hen checkout> [output directory]")
+    if len(sys.argv) not in (3, 4):
+        fail("usage: generate_tables.py <ps4-hen checkout> <ps4-payload-sdk checkout> [output directory]")
 
     hen = Path(sys.argv[1])
-    output = Path(sys.argv[2]) if len(sys.argv) == 3 else ROOT
+    libps4_dir = Path(sys.argv[2])
+    output = Path(sys.argv[3]) if len(sys.argv) == 4 else ROOT
     offset_dir = hen / "kpayload" / "source" / "offsets"
     source_paths = list(offset_dir.glob("*.c"))
 
@@ -451,6 +509,7 @@ def main():
         fail("duplicate firmware offset files")
 
     installer = read_installer(hen / "installer" / "include" / "offsets.h")
+    libps4 = read_libps4(libps4_dir / "libPS4" / "include" / "fw_defines.h")
     symbols = symbol_names()
     firmware, remote_play, parity = [], [], []
 
@@ -465,6 +524,16 @@ def main():
         parity.append(parity_entry(version, offsets))
 
     exploit_fixes = read_exploit_fixes(hen / "installer" / "source" / "kpayloads.c", set(versions))
+
+    for version in versions:
+        text = kernel_text_patches(version, installer, libps4)
+        seen = {offset for offset, _ in exploit_fixes[version]}
+
+        for offset, _ in text:
+            if offset in seen:
+                fail(f"{version}: kernel patch at {hexv(offset)} overlaps an exploit fix")
+
+        exploit_fixes[version] = exploit_fixes[version] + text
 
     for name, rows in (("firmware_table.inc", firmware), ("remoteplay_table.inc", remote_play), ("parity_table.inc", parity)):
         with open(output / "source" / "generated" / name, "w", newline="\n") as out:

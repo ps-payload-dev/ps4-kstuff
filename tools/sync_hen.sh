@@ -19,6 +19,7 @@ set -eu
 
 UPSTREAM_URL=https://github.com/Scene-Collective/ps4-hen.git
 UPSTREAM_DIR=kpayload/include
+LIBPS4_URL=https://github.com/Scene-Collective/ps4-payload-sdk.git
 FILES="amd_helper.h ccp_helper.h elf_helper.h freebsd_helper.h pfs_helper.h rif_helper.h sbl_helper.h sections.h self_helper.h sparse.h"
 
 cd "$(dirname "$0")/.."
@@ -41,6 +42,12 @@ git -C "$tmp" fetch -q --depth 1 "$UPSTREAM_URL" "$ref"
 git -C "$tmp" -c core.autocrlf=false checkout -q FETCH_HEAD
 commit=$(git -C "$tmp" rev-parse HEAD)
 
+libps4="$tmp/libps4"
+git init -q "$libps4"
+git -C "$libps4" fetch -q --depth 1 "$LIBPS4_URL" HEAD
+git -C "$libps4" -c core.autocrlf=false checkout -q FETCH_HEAD
+libps4_commit=$(git -C "$libps4" rev-parse HEAD)
+
 stage="$tmp/stage"
 mkdir -p "$stage/include" "$stage/source/generated"
 
@@ -48,7 +55,7 @@ for f in $FILES; do
     git -C "$tmp" show "$commit:$UPSTREAM_DIR/$f" > "$stage/include/$f"
 done
 
-"$python" tools/generate_tables.py "$tmp" "$stage"
+"$python" tools/generate_tables.py "$tmp" "$libps4" "$stage"
 
 mkdir -p vendor/ps4-hen
 for f in $FILES; do
@@ -60,5 +67,5 @@ cp "$stage/source/generated/remoteplay_table.inc" source/generated/remoteplay_ta
 cp "$stage/source/generated/parity_table.inc" source/generated/parity_table.inc
 cp "$stage/source/generated/exploit_fixes_table.inc" source/generated/exploit_fixes_table.inc
 
-printf '%s\n%s\n' "$UPSTREAM_URL" "$commit" > vendor/ps4-hen/UPSTREAM
+printf '%s\n%s\n%s\n%s\n' "$UPSTREAM_URL" "$commit" "$LIBPS4_URL" "$libps4_commit" > vendor/ps4-hen/UPSTREAM
 echo "synced with $commit"
