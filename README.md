@@ -120,6 +120,6 @@ that a custom patch has no entry for is logged and skipped for that patch only.
 [Report a bug or request a feature][issues] with the issue templates. For larger
 changes, open an issue before starting work so the approach can be discussed.
 
-[sdk]: https://github.com/ps-payload-dev/sdk
+[sdk]: https://github.com/ps-payload-dev/sdk-nxg
 [ptrace]: https://github.com/ps-payload-dev/lib-ptrace
 [issues]: https://github.com/ItsJokerZz/ps4-kstuff/issues/new/choose
