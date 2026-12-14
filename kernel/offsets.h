@@ -86,3 +86,4 @@ extern struct kstuff_header payload_header;
 #define AesCbcCfb128Decrypt_addr                                               \
   (payload_header.firmware.symbols.AesCbcCfb128Decrypt_addr)
 #define Sha256Hmac_addr (payload_header.firmware.symbols.Sha256Hmac_addr)
+#define proc_rwmem_addr (payload_header.firmware.symbols.proc_rwmem_addr)

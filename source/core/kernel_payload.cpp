@@ -114,6 +114,25 @@ static int hooked_calls(uintptr_t base, const kstuff_firmware &fw) {
   return hooked;
 }
 
+static void report_syscalls(uintptr_t base, const kstuff_firmware &fw,
+                            uintptr_t destination, size_t size) {
+  static const unsigned numbers[] = {107, 108, 198, 500};
+  int ready = 0;
+
+  for (unsigned number : numbers) {
+    uint64_t call = 0;
+
+    if (!kernel_copyout(base + fw.symbols.SYSENT_addr + number * 0x30 + 8,
+                        &call, sizeof(call)) &&
+        call >= destination && call < destination + size)
+      ++ready;
+  }
+
+  kstuff_log("[Kstuff] %d of 4 plugin syscalls (107, 108, 198, 500) point "
+             "into the resident module\n",
+             ready);
+}
+
 static int resident_storage(uintptr_t base, uintptr_t &destination) {
   constexpr uint64_t file_base = UINT64_C(0xffffffff82200000);
   Elf64_Ehdr eh{};
@@ -234,6 +253,7 @@ int kstuff_install_kernel_payload(uintptr_t base, const kstuff_firmware &fw) {
     kstuff_log(
         "[Kstuff] Resident FSELF/FPKG hooks verified; reusing this boot's "
         "module\n");
+    report_syscalls(base, fw, destination, current.size);
 
     return 0;
   }
@@ -315,6 +335,7 @@ int kstuff_install_kernel_payload(uintptr_t base, const kstuff_firmware &fw) {
   kstuff_log(
       "[Kstuff] Installed and verified 12 resident FSELF/FPKG hooks and 3 "
       "kernel patches\n");
+  report_syscalls(base, fw, destination, payload.size());
 
   return 0;
 }

@@ -62,6 +62,8 @@ uint64_t *SBL_KEYMGR_BUF_GVA PAYLOAD_BSS;
 void *FPU_CTX PAYLOAD_BSS;
 struct sysent *SYSENT PAYLOAD_BSS;
 
+int (*proc_rwmem)(struct proc *p, struct uio *uio) PAYLOAD_BSS;
+
 int (*sceSblACMgrGetPathId)(const char *path) PAYLOAD_BSS;
 int (*sceSblServiceMailbox)(unsigned long service_id,
                             uint8_t request[SBL_MSG_SERVICE_MAILBOX_MAX_SIZE],
@@ -172,11 +174,13 @@ PAYLOAD_CODE void resolve_kdlsym() {
   resolve(AesCbcCfb128Encrypt);
   resolve(AesCbcCfb128Decrypt);
   resolve(Sha256Hmac);
+  resolve(proc_rwmem);
 }
 
 extern int my_sceSblKeymgrInvalidateKey__sx_xlock(struct sx *, int,
                                                   const char *,
                                                   int) PAYLOAD_CODE;
+extern void kstuff_install_syscalls(void) PAYLOAD_CODE;
 extern char __image_end[];
 extern struct kstuff_header payload_header;
 
@@ -225,6 +229,8 @@ PAYLOAD_CODE int kstuff_kernel_start(void) {
        ++i)
     memcpy((void *)(base + payload_header.firmware.patches[i].offset),
            payload_header.firmware.patches[i].bytes, 3);
+
+  kstuff_install_syscalls();
 
   payload_header.installed = 1;
   writeCr0(cr0);

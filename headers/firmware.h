@@ -21,7 +21,7 @@ along with this program; see the file COPYING. If not, see
 #include <stdint.h>
 
 #define KSTUFF_MAGIC UINT64_C(0x315546465554534b)
-#define KSTUFF_ABI 2
+#define KSTUFF_ABI 3
 #define KSTUFF_KERNEL_LIMIT 0x10000
 #define KSTUFF_CALL_COUNT 12
 #define KSTUFF_PATCH_COUNT 3
@@ -69,6 +69,9 @@ struct kstuff_symbols {
   uint32_t AesCbcCfb128Encrypt_addr;
   uint32_t AesCbcCfb128Decrypt_addr;
   uint32_t Sha256Hmac_addr;
+  uint32_t proc_rwmem_addr;
+  uint32_t proc_p_comm_offset;
+  uint32_t proc_path_offset;
 };
 
 struct kstuff_call_site {
