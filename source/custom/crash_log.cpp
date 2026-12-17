@@ -41,6 +41,7 @@ static const kstuff_crash_log_site crash_log_sites[] = {
     {1200, 0x3b2cd0},  {1202, 0x3b2cd0},  {1250, 0x3b2d10}, {1252, 0x3b2d10},
     {1300, 0x3b2d30},  {1302, 0x3b2d40},  {1304, 0x3b2d40}, {1350, 0x3b3180},
     {1352, 0x3b3580},  {1400, 0x3b3830},  {1402, 0x3b3ba0},
+    {1404, 0x3b3b10},  {1405, 0x3b4640},
 };
 
 static const uint8_t crash_log_original[] = {0x55, 0x48, 0x89, 0xe5};
