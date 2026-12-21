@@ -24,6 +24,19 @@ PAYLOAD_CODE static inline __attribute__((always_inline)) void writeCr0(uint64_t
   __asm__ volatile("movq %%cr0, %0" : : "r"(cr0) : "memory");
 }
 
+#define X86_CR4_SMEP (1ULL << 20)
+#define X86_CR4_SMAP (1ULL << 21)
+
+PAYLOAD_CODE static inline __attribute__((always_inline)) uint64_t readCr4(void) {
+  uint64_t cr4;
+  __asm__ volatile("movq %0, %%cr4" : "=r"(cr4) : : "memory");
+  return cr4;
+}
+
+PAYLOAD_CODE static inline __attribute__((always_inline)) void writeCr4(uint64_t cr4) {
+  __asm__ volatile("movq %%cr4, %0" : : "r"(cr4) : "memory");
+}
+
 PAYLOAD_CODE static inline __attribute__((always_inline)) void disable_interrupts(void) {
   __asm__ volatile("cli");
 }

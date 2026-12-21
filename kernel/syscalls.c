@@ -23,6 +23,7 @@ along with this program; see the file COPYING. If not, see
 #include "sparse.h"
 
 #include "freebsd_helper.h"
+#include "amd_helper.h"
 
 #define FIELD(type, base, offset) (*(type *)((uint8_t *)(base) + (offset)))
 
@@ -695,6 +696,59 @@ PAYLOAD_CODE static int goldhen_proc_rw(struct thread *td,
   return 0;
 }
 
+/* GoldHEN-compatible sys_kexec (syscall 11).
+ *
+ * The ps-payload SDK's userland kexec() wrapper issues syscall 11 as
+ * kexec(fn, a0, a1, ...) -> syscall(11, fn, a0, a1, ...), so the kernel sees
+ * uap = { fn, a0, a1, ... } with the callee at offset 0. GoldHEN installs a
+ * resident handler here and invokes fn(td, uap); the callee reads its own
+ * arguments from uap[1..] (which are userland pointers it may dereference in
+ * ring 0) and returns a value through td's retval. ps4-kstuff only installs
+ * 107/108/198/500 and relies on a *transient* bootstrap kexec, so after boot
+ * SDK payloads built against libkernel (e.g. the PBS capture payload) have no
+ * syscall 11 and their __kernel_init leaves KERNEL_ADDRESS_IMAGE_BASE == 0.
+ * Installing a resident handler restores that GoldHEN behaviour.
+ *
+ * This matches both the SDK's own kexec helpers (which index uap from offset
+ * 0x8) and ps4-kstuff's kstuff_kernel_exec(td, struct kernel_args *), whose
+ * struct overlays uap exactly. */
+PAYLOAD_CODE static int kexec(struct thread *td, void *uap) {
+  uint64_t (*fn)(struct thread *, void *) = FIELD(void *, uap, 0);
+
+  if (!fn) {
+    set_result(td, (uint64_t)-1);
+
+    return 0;
+  }
+
+  /* fn lives in the calling process's USERLAND text, so executing it in ring 0
+   * is blocked by SMEP (CR4.20) on this CPU -- a naive call faults and panics
+   * the kernel (observed on fw 13.52). SMAP (CR4.21) is not enforced here (the
+   * data syscalls 107/108/198/500 already deref userland pointers in ring 0),
+   * but we clear it too for symmetry. CR4 is restored right after the call.
+   * Gadgets that touch kernel .text (e.g. kexec_copyin) do their own CR0.WP
+   * toggling, so WP is left alone here.
+   *
+   * NOTE (build 79, diagnostic): interrupts are NOT disabled around fn(). The
+   * earlier intr_disable()/intr_restore() wrapper froze the whole console for
+   * 5-10s on every SDK payload launch -- the first kexec call in the SDK crt's
+   * init_offsets() touches a not-yet-paged userland pointer, and servicing that
+   * page fault with interrupts off cannot complete (no timer/scheduler/IO), so
+   * the system stalls until it recovers. Short, warm calls (e.g. the capture
+   * layout scan's copyouts) never tripped it, which is why capture worked. */
+  uint64_t cr4 = readCr4();
+
+  writeCr4(cr4 & ~(X86_CR4_SMEP | X86_CR4_SMAP));
+
+  uint64_t result = fn(td, uap);
+
+  writeCr4(cr4);
+
+  set_result(td, result);
+
+  return 0;
+}
+
 PAYLOAD_CODE static void install(unsigned number, void *handler) {
   uint8_t *entry = (uint8_t *)SYSENT + number * SYSENT_SIZE;
 
@@ -705,6 +759,7 @@ PAYLOAD_CODE static void install(unsigned number, void *handler) {
 }
 
 PAYLOAD_CODE void kstuff_install_syscalls(void) {
+  install(11, kexec);
   install(107, proc_list);
   install(108, proc_rw_syscall);
   install(198, goldhen_proc_rw);
