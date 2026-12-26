@@ -116,7 +116,7 @@ static int hooked_calls(uintptr_t base, const kstuff_firmware &fw) {
 
 static void report_syscalls(uintptr_t base, const kstuff_firmware &fw,
                             uintptr_t destination, size_t size) {
-  static const unsigned numbers[] = {107, 108, 198, 500};
+  static const unsigned numbers[] = {11, 107, 108, 198, 500};
   int ready = 0;
 
   for (unsigned number : numbers) {
@@ -128,8 +128,8 @@ static void report_syscalls(uintptr_t base, const kstuff_firmware &fw,
       ++ready;
   }
 
-  kstuff_log("[Kstuff] %d of 4 plugin syscalls (107, 108, 198, 500) point "
-             "into the resident module\n",
+  kstuff_log("[Kstuff] %d of 5 plugin syscalls (11, 107, 108, 198, 500) "
+             "point into the resident module\n",
              ready);
 }
 

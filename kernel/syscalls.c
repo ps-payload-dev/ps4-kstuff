@@ -51,6 +51,9 @@ along with this program; see the file COPYING. If not, see
 
 #define DYNLIB_MAPBASE 0x30
 
+#define CR4_SMEP (UINT64_C(1) << 20)
+#define CR4_SMAP (UINT64_C(1) << 21)
+
 #define SYSENT_SIZE 0x30
 #define SYSENT_CALL 0x8
 #define SYSENT_THRCNT 0x2c
@@ -695,6 +698,35 @@ PAYLOAD_CODE static int goldhen_proc_rw(struct thread *td,
   return 0;
 }
 
+PAYLOAD_CODE static uint64_t read_cr4(void) {
+  uint64_t cr4;
+
+  __asm__ volatile("mov %0, cr4" : "=r"(cr4) : : "memory");
+
+  return cr4;
+}
+
+PAYLOAD_CODE static void write_cr4(uint64_t cr4) {
+  __asm__ volatile("mov cr4, %0" : : "r"(cr4) : "memory");
+}
+
+PAYLOAD_CODE static int kexec(struct thread *td, void *uap) {
+  int (*fn)(struct thread *, void *) = FIELD(void *, uap, 0);
+
+  if (!fn)
+    return EINVAL;
+
+  uint64_t cr4 = read_cr4();
+
+  write_cr4(cr4 & ~(CR4_SMEP | CR4_SMAP));
+
+  int result = fn(td, uap);
+
+  write_cr4(cr4);
+
+  return result;
+}
+
 PAYLOAD_CODE static void install(unsigned number, void *handler) {
   uint8_t *entry = (uint8_t *)SYSENT + number * SYSENT_SIZE;
 
@@ -705,6 +737,7 @@ PAYLOAD_CODE static void install(unsigned number, void *handler) {
 }
 
 PAYLOAD_CODE void kstuff_install_syscalls(void) {
+  install(11, kexec);
   install(107, proc_list);
   install(108, proc_rw_syscall);
   install(198, goldhen_proc_rw);
