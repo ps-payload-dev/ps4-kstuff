@@ -1,7 +1,7 @@
 # ps4-kstuff
 A library of patches for PS4 derived from the work of [PS4-HEN](https://github.com/Scene-Collective/ps4-hen) by [Scene Collective](https://github.com/Scene-Collective)
 
-Installs the FSELF/FPKG kernel hooks and kernel patches, patches SceShellCore so packages and system versions are accepted, enables the kernel crash log, applies the Remote Play patches, and applies the ps4-hen PSVR, debug trophies, screenshot, debug settings menu and CreateUserForIDU patches, the kernel patches (UART, copyin, copyout, copyinstr, setlogin, debug settings errors, directory depth limit, mmap and ASLR) and update blocking. The firmwares in `source/generated/firmware_table.inc` are supported (4.74 to 14.04 at the moment); anything else is left untouched.
+Installs the FSELF/FPKG kernel hooks and kernel patches, patches SceShellCore so packages and system versions are accepted, enables the kernel crash log, applies the Remote Play patches, and applies the ps4-hen PSVR, debug trophies, screenshot, debug settings menu and CreateUserForIDU patches, the kernel patches (UART, copyin, copyout, copyinstr, setlogin, debug settings errors, directory depth limit, mmap and ASLR) and update blocking. The firmwares in `source/generated/firmware_table.inc` are supported (4.74 to 14.05 at the moment); anything else is left untouched.
 
 ## Layout
 
@@ -10,7 +10,7 @@ Installs the FSELF/FPKG kernel hooks and kernel patches, patches SceShellCore so
 | `headers/` | Public API (`kstuff.h`) and the shared firmware data types |
 | `source/core/` | Patch coordinator (`apply.cpp`), kernel payload installer, firmware lookup, runtime helpers and the internal `patches.h` |
 | `source/hen/` | Patches ported from ps4-hen: installer exploit fixes, ShellCore and Remote Play |
-| `source/custom/` | Patches that are not part of ps4-hen, such as the kernel crash log. The ps4-hen sync never touches this folder |
+| `source/custom/` | Patches that are not part of ps4-hen: the kernel crash log, and the kernel patches ps4-hen only has up to 11.00 (dlsym, mmap, mprotect, setuid, syscalls, copy functions and sysveri) for 11.02 to 14.05. The ps4-hen sync never touches this folder |
 | `source/generated/` | Per-firmware tables generated from ps4-hen by `tools/generate_tables.py` |
 | `kernel/` | Kernel payload: FSELF/FPKG hooks, built with the host `gcc` and embedded in `libkstuff.a` |
 | `payload/` | The runnable payload: `runner.c` (ELF entry) and `bootstrap.c` with `bootstrap.x` (BIN loader) |

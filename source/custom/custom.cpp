@@ -24,6 +24,9 @@ int kstuff_apply_custom(uintptr_t base, uint32_t version) {
   if (kstuff_apply_crash_log(base, version))
     error = errno ? errno : EIO;
 
+  if (kstuff_apply_open_kernel(base, version))
+    error = errno ? errno : EIO;
+
   if (error) {
     errno = error;
     return -1;

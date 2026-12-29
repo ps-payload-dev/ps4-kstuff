@@ -25,6 +25,7 @@ int kstuff_check_exploit_fixes(uintptr_t base, uint32_t version,
 int kstuff_apply_exploit_fixes(uintptr_t base, uint32_t version);
 int kstuff_apply_custom(uintptr_t base, uint32_t version);
 int kstuff_apply_crash_log(uintptr_t base, uint32_t version);
+int kstuff_apply_open_kernel(uintptr_t base, uint32_t version);
 int kstuff_check_shellcore(const kstuff_firmware &fw);
 int kstuff_patch_shellcore(const kstuff_firmware &fw);
 void kstuff_remote_play(uint32_t version);
