@@ -84,7 +84,9 @@ sh tools/sync_hen.sh <ref>      # any branch, tag or commit of ps4-hen
 revision, overwrites the headers in `vendor/ps4-hen/`, regenerates the firmware
 and Remote Play tables from `kpayload/`, and imports every firmware-specific
 write in the installer's `exploit_fixes()` from `installer/source/kpayloads.c`
-into `source/generated/`. It stops before changing anything if required offsets,
+into `source/generated/`. The two kernel mutex functions are not in ps4-hen, so a
+new firmware also needs its entry in `MTX_OFFSETS` in `tools/generate_tables.py`.
+The script stops before changing anything if required offsets,
 installer values or `exploit_fixes()` records are missing or have an unrecognized
 form. `kstuff_apply()` runs the ps4-hen cleanup patches before installing the
 kernel payload, following HEN's installer order, and a ShellCore mismatch skips

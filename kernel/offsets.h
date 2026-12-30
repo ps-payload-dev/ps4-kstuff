@@ -28,6 +28,7 @@ extern struct kstuff_header payload_header;
 #define ALLPROC_addr (payload_header.firmware.symbols.ALLPROC_addr)
 #define SBL_DRIVER_MAPPED_PAGES_addr                                           \
   (payload_header.firmware.symbols.SBL_DRIVER_MAPPED_PAGES_addr)
+#define SBL_DRIVER_MAPPED_PAGES_MTX_addr (SBL_DRIVER_MAPPED_PAGES_addr + 8)
 #define SBL_PFS_SX_addr (payload_header.firmware.symbols.SBL_PFS_SX_addr)
 #define SBL_KEYMGR_KEY_SLOTS_addr                                              \
   (payload_header.firmware.symbols.SBL_KEYMGR_KEY_SLOTS_addr)
@@ -42,6 +43,10 @@ extern struct kstuff_header payload_header;
 #define memcmp_addr (payload_header.firmware.symbols.memcmp_addr)
 #define _sx_xlock_addr (payload_header.firmware.symbols._sx_xlock_addr)
 #define _sx_xunlock_addr (payload_header.firmware.symbols._sx_xunlock_addr)
+#define _mtx_lock_flags_addr                                                   \
+  (payload_header.firmware.symbols._mtx_lock_flags_addr)
+#define _mtx_unlock_flags_addr                                                 \
+  (payload_header.firmware.symbols._mtx_unlock_flags_addr)
 #define malloc_addr (payload_header.firmware.symbols.malloc_addr)
 #define free_addr (payload_header.firmware.symbols.free_addr)
 #define strstr_addr (payload_header.firmware.symbols.strstr_addr)

@@ -37,6 +37,10 @@ int (*memcmp)(const void *ptr1, const void *ptr2, size_t num) PAYLOAD_BSS;
 int (*_sx_xlock)(struct sx *sx, int opts, const char *file,
                  int line) PAYLOAD_BSS;
 int (*_sx_xunlock)(struct sx *sx) PAYLOAD_BSS;
+void (*_mtx_lock_flags)(struct mtx *mtx, int opts, const char *file,
+                        int line) PAYLOAD_BSS;
+void (*_mtx_unlock_flags)(struct mtx *mtx, int opts, const char *file,
+                          int line) PAYLOAD_BSS;
 void *(*malloc)(unsigned long size, void *type, int flags)PAYLOAD_BSS;
 void (*free)(void *addr, void *type) PAYLOAD_BSS;
 char *(*strstr)(const char *haystack, const char *needle)PAYLOAD_BSS;
@@ -54,6 +58,7 @@ void *M_TEMP PAYLOAD_BSS;
 uint8_t *MINI_SYSCORE_SELF_BINARY PAYLOAD_BSS;
 struct proc **ALLPROC PAYLOAD_BSS;
 struct sbl_map_list_entry **SBL_DRIVER_MAPPED_PAGES PAYLOAD_BSS;
+struct mtx *SBL_DRIVER_MAPPED_PAGES_MTX PAYLOAD_BSS;
 struct sx *SBL_PFS_SX PAYLOAD_BSS;
 struct sbl_key_slot_queue *SBL_KEYMGR_KEY_SLOTS PAYLOAD_BSS;
 struct sbl_key_rbtree_entry **SBL_KEYMGR_KEY_RBTREE PAYLOAD_BSS;
@@ -135,6 +140,7 @@ PAYLOAD_CODE void resolve_kdlsym() {
   resolve(MINI_SYSCORE_SELF_BINARY);
   resolve(ALLPROC);
   resolve(SBL_DRIVER_MAPPED_PAGES);
+  resolve(SBL_DRIVER_MAPPED_PAGES_MTX);
   resolve(SBL_PFS_SX);
   resolve(SBL_KEYMGR_KEY_SLOTS);
   resolve(SBL_KEYMGR_KEY_RBTREE);
@@ -146,6 +152,8 @@ PAYLOAD_CODE void resolve_kdlsym() {
   resolve(memcmp);
   resolve(_sx_xlock);
   resolve(_sx_xunlock);
+  resolve(_mtx_lock_flags);
+  resolve(_mtx_unlock_flags);
   resolve(malloc);
   resolve(free);
   resolve(strstr);

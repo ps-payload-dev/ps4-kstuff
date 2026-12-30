@@ -40,7 +40,6 @@ extern int (*fpu_kern_leave)(struct thread *td,
 extern void *(*memcpy)(void *dst, const void *src, size_t len)PAYLOAD_BSS;
 extern void *(*memset)(void *s, int c, size_t n)PAYLOAD_BSS;
 
-extern struct sbl_map_list_entry **SBL_DRIVER_MAPPED_PAGES PAYLOAD_BSS;
 extern struct sx *SBL_PFS_SX PAYLOAD_BSS;
 extern struct sbl_key_slot_queue *SBL_KEYMGR_KEY_SLOTS PAYLOAD_BSS;
 extern struct sbl_key_rbtree_entry **SBL_KEYMGR_KEY_RBTREE PAYLOAD_BSS;
@@ -76,6 +75,9 @@ extern int (*sceSblKeymgrSetKeyForPfs)(union sbl_key_desc *key,
 extern int (*sceSblKeymgrCleartKey)(uint32_t kh) PAYLOAD_BSS;
 extern int (*sceSblKeymgrSmCallfunc)(union keymgr_payload *payload) PAYLOAD_BSS;
 
+extern vm_offset_t
+sceSblDriverGpuVaToCpuVa(vm_offset_t gpu_va,
+                         size_t *num_page_groups) PAYLOAD_CODE;
 extern int my_sceSblKeymgrSmCallfunc_npdrm_decrypt_isolated_rif(
     union keymgr_payload *payload) PAYLOAD_CODE;
 extern int my_sceSblKeymgrSmCallfunc_npdrm_decrypt_rif_new(
@@ -218,39 +220,6 @@ PAYLOAD_CODE static inline int npdrm_decrypt_debug_rif(unsigned int type,
   fpu_kern_leave(td, FPU_CTX);
 
   return ret;
-}
-
-PAYLOAD_CODE static inline struct sbl_map_list_entry *
-sceSblDriverFindMappedPageListByGpuVa(vm_offset_t gpu_va) {
-  struct sbl_map_list_entry *entry;
-
-  if (!gpu_va)
-    return NULL;
-
-  entry = *SBL_DRIVER_MAPPED_PAGES;
-
-  while (entry) {
-    if (entry->gpu_va == gpu_va)
-      return entry;
-
-    entry = entry->next;
-  }
-
-  return NULL;
-}
-
-PAYLOAD_CODE static inline vm_offset_t
-sceSblDriverGpuVaToCpuVa(vm_offset_t gpu_va, size_t *num_page_groups) {
-  struct sbl_map_list_entry *entry =
-      sceSblDriverFindMappedPageListByGpuVa(gpu_va);
-
-  if (!entry)
-    return 0;
-
-  if (num_page_groups)
-    *num_page_groups = entry->num_page_groups;
-
-  return entry->cpu_va;
 }
 
 PAYLOAD_CODE int

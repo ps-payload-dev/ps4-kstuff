@@ -102,6 +102,67 @@ VERIFIED_OFFSETS = {
     651: {"sceSblAuthMgrIsLoadable__sceSblACMgrGetPathId_hook": 0x65817c},
 }
 
+# _mtx_lock_flags and _mtx_unlock_flags, which ps4-hen has no offsets for.
+MTX_OFFSETS = {
+    474: (0x30f8a0, 0x30fb40),
+    500: (0x401900, 0x401bd0),
+    501: (0x401900, 0x401bd0),
+    503: (0x401c90, 0x401f60),
+    505: (0x401cd0, 0x401fa0),
+    507: (0x401cd0, 0x401fa0),
+    550: (0x122e50, 0x123120),
+    553: (0x122e20, 0x1230f0),
+    555: (0x123190, 0x123460),
+    556: (0x7470, 0x7740),
+    600: (0x7470, 0x7740),
+    602: (0x7470, 0x7740),
+    620: (0x7470, 0x7740),
+    650: (0x496190, 0x496460),
+    651: (0x496190, 0x496460),
+    670: (0x496540, 0x496810),
+    671: (0x496540, 0x496810),
+    672: (0x496540, 0x496810),
+    700: (0xbb060, 0xbb330),
+    701: (0xbb060, 0xbb330),
+    702: (0xbb060, 0xbb330),
+    750: (0x30fb10, 0x30fdd0),
+    751: (0x30fb10, 0x30fdd0),
+    755: (0x30fb10, 0x30fdd0),
+    800: (0x2979f0, 0x297cb0),
+    801: (0x2979f0, 0x297cb0),
+    803: (0x2979f0, 0x297cb0),
+    850: (0x26f0d0, 0x26f390),
+    852: (0x26f0d0, 0x26f390),
+    900: (0x2eeeb0, 0x2ef170),
+    903: (0x2eeb30, 0x2eedf0),
+    904: (0x2eeb30, 0x2eedf0),
+    950: (0x38b9f0, 0x38bca0),
+    951: (0x38b9f0, 0x38bca0),
+    960: (0x38b9f0, 0x38bca0),
+    1000: (0x1dfb50, 0x1dfe00),
+    1001: (0x1dfb50, 0x1dfe00),
+    1050: (0x293240, 0x2934f0),
+    1070: (0x293240, 0x2934f0),
+    1071: (0x293240, 0x2934f0),
+    1100: (0x10e6a0, 0x10e950),
+    1102: (0x10e6c0, 0x10e970),
+    1150: (0x378080, 0x378330),
+    1152: (0x378080, 0x378330),
+    1200: (0x3782c0, 0x378570),
+    1202: (0x3782c0, 0x378570),
+    1250: (0x378300, 0x3785b0),
+    1252: (0x378300, 0x3785b0),
+    1300: (0x378320, 0x3785d0),
+    1302: (0x378330, 0x3785e0),
+    1304: (0x378330, 0x3785e0),
+    1350: (0x378680, 0x378930),
+    1352: (0x378a80, 0x378d30),
+    1400: (0x378d30, 0x378fe0),
+    1402: (0x3790a0, 0x379350),
+    1404: (0x379010, 0x3792c0),
+    1405: (0x379b40, 0x379df0),
+}
+
 VERIFIED_EXPLOIT_OFFSETS = {
     1000: {0x392070b: 0x39207b},
     1001: {0x392070b: 0x39207b},
@@ -383,6 +444,13 @@ def apply_verified_offsets(version, offsets):
             offsets[name] = value
 
 
+def apply_mtx_offsets(version, offsets):
+    if version not in MTX_OFFSETS:
+        fail(f"{version}: add its _mtx_lock_flags and _mtx_unlock_flags offsets to MTX_OFFSETS")
+
+    offsets["_mtx_lock_flags_addr"], offsets["_mtx_unlock_flags_addr"] = MTX_OFFSETS[version]
+
+
 def apply_verified_exploit_offsets(table):
     for version, replacements in VERIFIED_EXPLOIT_OFFSETS.items():
         if version not in table:
@@ -518,6 +586,7 @@ def main():
         offsets = read_offsets(source)
 
         apply_verified_offsets(version, offsets)
+        apply_mtx_offsets(version, offsets)
 
         firmware.append(firmware_entry(version, offsets, installer, symbols))
         remote_play.append(remote_play_entry(version, offsets))

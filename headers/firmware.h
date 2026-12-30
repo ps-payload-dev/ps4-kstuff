@@ -21,7 +21,7 @@ along with this program; see the file COPYING. If not, see
 #include <stdint.h>
 
 #define KSTUFF_MAGIC UINT64_C(0x315546465554534b)
-#define KSTUFF_ABI 3
+#define KSTUFF_ABI 4
 #define KSTUFF_KERNEL_LIMIT 0x10000
 #define KSTUFF_CALL_COUNT 12
 #define KSTUFF_PATCH_COUNT 3
@@ -43,6 +43,8 @@ struct kstuff_symbols {
   uint32_t memcmp_addr;
   uint32_t _sx_xlock_addr;
   uint32_t _sx_xunlock_addr;
+  uint32_t _mtx_lock_flags_addr;
+  uint32_t _mtx_unlock_flags_addr;
   uint32_t malloc_addr;
   uint32_t free_addr;
   uint32_t strstr_addr;

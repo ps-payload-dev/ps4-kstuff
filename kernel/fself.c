@@ -29,6 +29,7 @@ along with this program; see the file COPYING. If not, see
 #include "sbl_helper.h"
 #include "self_helper.h"
 
+#define EIO 5
 #define PAGE_SIZE 0x4000
 
 extern void *(*malloc)(unsigned long size, void *type, int flags)PAYLOAD_BSS;
@@ -36,10 +37,16 @@ extern void (*free)(void *addr, void *type) PAYLOAD_BSS;
 extern char *(*strstr)(const char *haystack, const char *needle)PAYLOAD_BSS;
 extern void *(*memcpy)(void *dst, const void *src, size_t len)PAYLOAD_BSS;
 extern size_t (*strlen)(const char *str) PAYLOAD_BSS;
+extern int (*printf)(const char *fmt, ...) PAYLOAD_BSS;
+extern void (*_mtx_lock_flags)(struct mtx *mtx, int opts, const char *file,
+                               int line) PAYLOAD_BSS;
+extern void (*_mtx_unlock_flags)(struct mtx *mtx, int opts, const char *file,
+                                 int line) PAYLOAD_BSS;
 
 extern void *M_TEMP PAYLOAD_BSS;
 extern uint8_t *MINI_SYSCORE_SELF_BINARY PAYLOAD_BSS;
 extern struct sbl_map_list_entry **SBL_DRIVER_MAPPED_PAGES PAYLOAD_BSS;
+extern struct mtx *SBL_DRIVER_MAPPED_PAGES_MTX PAYLOAD_BSS;
 
 extern int (*sceSblACMgrGetPathId)(const char *path) PAYLOAD_BSS;
 extern int (*sceSblServiceMailbox)(
@@ -89,37 +96,31 @@ PAYLOAD_CODE static inline void *alloc(uint32_t size) {
 
 PAYLOAD_CODE static inline void dealloc(void *addr) { free(addr, M_TEMP); }
 
-PAYLOAD_CODE static struct sbl_map_list_entry *
-sceSblDriverFindMappedPageListByGpuVa(vm_offset_t gpu_va) {
+PAYLOAD_CODE vm_offset_t sceSblDriverGpuVaToCpuVa(vm_offset_t gpu_va,
+                                                  size_t *num_page_groups) {
   struct sbl_map_list_entry *entry;
+  vm_offset_t cpu_va = 0;
 
   if (!gpu_va)
-    return NULL;
+    return 0;
+
+  _mtx_lock_flags(SBL_DRIVER_MAPPED_PAGES_MTX, 0, 0, 0);
 
   entry = *SBL_DRIVER_MAPPED_PAGES;
 
-  while (entry) {
-    if (entry->gpu_va == gpu_va)
-      return entry;
-
+  while (entry && entry->gpu_va != gpu_va)
     entry = entry->next;
+
+  if (entry) {
+    if (num_page_groups)
+      *num_page_groups = entry->num_page_groups;
+
+    cpu_va = entry->cpu_va;
   }
 
-  return NULL;
-}
+  _mtx_unlock_flags(SBL_DRIVER_MAPPED_PAGES_MTX, 0, 0, 0);
 
-PAYLOAD_CODE static inline vm_offset_t
-sceSblDriverGpuVaToCpuVa(vm_offset_t gpu_va, size_t *num_page_groups) {
-  struct sbl_map_list_entry *entry =
-      sceSblDriverFindMappedPageListByGpuVa(gpu_va);
-
-  if (!entry)
-    return 0;
-
-  if (num_page_groups)
-    *num_page_groups = entry->num_page_groups;
-
-  return entry->cpu_va;
+  return cpu_va;
 }
 
 PAYLOAD_CODE static inline int
@@ -361,20 +362,25 @@ PAYLOAD_CODE int my_sceSblAuthMgrSmLoadSelfBlock__sceSblServiceMailbox(
     cur_data2_cpu_va =
         cur_data2_gpu_va ? sceSblDriverGpuVaToCpuVa(cur_data2_gpu_va, NULL) : 0;
 
-    if (segment_data_cpu_va && cur_data_cpu_va) {
-      if (cur_data2_gpu_va && cur_data2_gpu_va != cur_data_gpu_va &&
-          data_offset > 0) {
-        size1 = PAGE_SIZE - data_offset;
-        memcpy((char *)segment_data_cpu_va,
-               (char *)cur_data_cpu_va + data_offset, size1);
+    if (!segment_data_cpu_va || !cur_data_cpu_va ||
+        (cur_data2_gpu_va && !cur_data2_cpu_va)) {
+      printf("[Kstuff] SELF block page not found: segment %d, data %d, data2 "
+             "%d\n",
+             !segment_data_cpu_va, !cur_data_cpu_va,
+             cur_data2_gpu_va && !cur_data2_cpu_va);
+      return -EIO;
+    }
 
-        if (cur_data2_cpu_va)
-          memcpy((char *)segment_data_cpu_va + size1, (char *)cur_data2_cpu_va,
-                 data_size - size1);
-      } else {
-        memcpy((char *)segment_data_cpu_va,
-               (char *)cur_data_cpu_va + data_offset, data_size);
-      }
+    if (cur_data2_gpu_va && cur_data2_gpu_va != cur_data_gpu_va &&
+        data_offset > 0) {
+      size1 = PAGE_SIZE - data_offset;
+      memcpy((char *)segment_data_cpu_va, (char *)cur_data_cpu_va + data_offset,
+             size1);
+      memcpy((char *)segment_data_cpu_va + size1, (char *)cur_data2_cpu_va,
+             data_size - size1);
+    } else {
+      memcpy((char *)segment_data_cpu_va, (char *)cur_data_cpu_va + data_offset,
+             data_size);
     }
 
     *(int *)(request + 0x04) = 0;
