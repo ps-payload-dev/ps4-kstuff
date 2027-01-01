@@ -97,9 +97,11 @@ VERIFIED_OFFSETS = {
     500: {"_sx_xlock_addr": 0xf5d00},
     501: {"_sx_xlock_addr": 0xf5d00},
     503: {"_sx_xlock_addr": 0xf5e10},
+    556: {"proc_p_comm_offset": 0x450, "proc_path_offset": 0x470},
     600: {"strstr_addr": 0x4247d0},
     602: {"strstr_addr": 0x4247d0},
     651: {"sceSblAuthMgrIsLoadable__sceSblACMgrGetPathId_hook": 0x65817c},
+    904: {"disable_screenshot_patch": 0xd1956},
 }
 
 # _mtx_lock_flags and _mtx_unlock_flags, which ps4-hen has no offsets for.
@@ -162,6 +164,10 @@ MTX_OFFSETS = {
     1402: (0x3790a0, 0x379350),
     1404: (0x379010, 0x3792c0),
     1405: (0x379b40, 0x379df0),
+}
+
+VERIFIED_LIBPS4_OFFSETS = {
+    556: {"MMAP_SELF_1": 0x459490, "MMAP_SELF_2": 0x4594a0, "MMAP_SELF_3": 0x2420a7, "DISABLE_ASLR": 0x21d745},
 }
 
 VERIFIED_EXPLOIT_OFFSETS = {
@@ -306,7 +312,7 @@ def kernel_text_patches(version, installer, libps4):
     patches.append((value(libps4, "MMAP_SELF_1"), [0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3]))
     patches.append((value(libps4, "MMAP_SELF_2"), [0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3]))
     patches.append((value(libps4, "MMAP_SELF_3"), [0x31, 0xC0, 0xEB, 0x01]))
-    patches.append((value(libps4, "DISABLE_ASLR"), [0xEB, 0x00] if version < 600 or version > 755 else [0xEB]))
+    patches.append((value(libps4, "DISABLE_ASLR"), [0xEB, 0x00] if version < 556 or version > 755 else [0xEB]))
 
     return patches
 
@@ -497,6 +503,17 @@ def apply_verified_offsets(version, offsets):
             offsets[name] = value
 
 
+def apply_verified_libps4_offsets(libps4):
+    for version, replacements in VERIFIED_LIBPS4_OFFSETS.items():
+        for name, value in replacements.items():
+            if (version, name) not in libps4:
+                fail(f"{version}: K{version}_{name} is missing")
+
+            if libps4[version, name] != value:
+                print(f"{version}: {name} {hexv(libps4[version, name])} from ps4-payload-sdk replaced by verified {hexv(value)}")
+                libps4[version, name] = value
+
+
 def apply_mtx_offsets(version, offsets):
     if version not in MTX_OFFSETS:
         fail(f"{version}: add its _mtx_lock_flags and _mtx_unlock_flags offsets to MTX_OFFSETS")
@@ -666,6 +683,9 @@ def main():
 
     installer = read_installer(hen / "installer" / "include" / "offsets.h")
     libps4 = read_libps4(libps4_dir / "libPS4" / "include" / "fw_defines.h")
+
+    apply_verified_libps4_offsets(libps4)
+
     symbols = symbol_names()
     firmware, remote_play, parity = [], [], []
     tables = {}
