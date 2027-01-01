@@ -104,6 +104,7 @@ VERIFIED_OFFSETS = {
 
 # _mtx_lock_flags and _mtx_unlock_flags, which ps4-hen has no offsets for.
 MTX_OFFSETS = {
+    473: (0x30f8a0, 0x30fb40),
     474: (0x30f8a0, 0x30fb40),
     500: (0x401900, 0x401bd0),
     501: (0x401900, 0x401bd0),
@@ -166,6 +167,58 @@ MTX_OFFSETS = {
 VERIFIED_EXPLOIT_OFFSETS = {
     1000: {0x392070b: 0x39207b},
     1001: {0x392070b: 0x39207b},
+}
+
+# ps4-hen only has empty placeholders for these. They share the code of the base
+# firmware, so only what moved is listed; each was verified against the real
+# decrypted files.
+PORTED_FIRMWARES = {
+    473: {
+        "base": 474,
+        "offsets": {
+            "sceSblServiceMailbox_addr": 0x617990,
+            "sceSblAuthMgrSmIsLoadable2_addr": 0x628f20,
+            "_sceSblAuthMgrGetSelfInfo_addr": 0x629760,
+            "_sceSblAuthMgrSmStart_addr": 0x6252f0,
+            "sceSblAuthMgrVerifyHeader_addr": 0x628f80,
+            "sceSblPfsSetKeys_addr": 0x6094c0,
+            "sceSblKeymgrCleartKey_addr": 0x610c60,
+            "sceSblKeymgrSetKeyForPfs_addr": 0x6108c0,
+            "sceSblKeymgrSetKeyStorage_addr": 0x6092b0,
+            "sceSblKeymgrSmCallfunc_addr": 0x611410,
+            "sceSblDriverSendMsg_0_addr": 0x603b80,
+            "sceSblAuthMgrIsLoadable2_hook": 0x62251f,
+            "sceSblAuthMgrVerifyHeader_hook1": 0x622c46,
+            "sceSblAuthMgrVerifyHeader_hook2": 0x623869,
+            "sceSblAuthMgrSmLoadSelfSegment__sceSblServiceMailbox_hook": 0x626b8a,
+            "sceSblAuthMgrSmLoadSelfBlock__sceSblServiceMailbox_hook": 0x6277b1,
+            "sceSblAuthMgrIsLoadable__sceSblACMgrGetPathId_hook": 0x6223cc,
+            "sceSblKeymgrSmCallfunc_npdrm_decrypt_isolated_rif_hook": 0x6311d0,
+            "sceSblKeymgrSmCallfunc_npdrm_decrypt_rif_new_hook": 0x631fae,
+            "sceSblKeymgrSetKeyStorage__sceSblDriverSendMsg_hook": 0x609355,
+            "sceSblKeymgrInvalidateKey__sx_xlock_hook": 0x611aed,
+            "mountpfs__sceSblPfsSetKeys_hook1": 0x69aec4,
+            "mountpfs__sceSblPfsSetKeys_hook2": 0x69b0f4,
+            "sceKernelIsGenuineCEX_patch2": 0x6f3b5b,
+            "sceKernelIsGenuineCEX_patch3": 0x7277d3,
+            "sceKernelIsGenuineCEX_patch4": 0x86158b,
+            "nidf_libSceDipsw_patch3": 0x6f3b87,
+            "nidf_libSceDipsw_patch4": 0x8615b7,
+            "fake_free_patch": 0xd50028,
+            "pkg_installer_patch": 0x853141,
+            "ext_hdd_patch": 0x50941d,
+            "enable_psvr_patch": 0xb3ccc0,
+            "debug_trophies_patch": 0x62c579,
+        },
+        "installer": {
+            "PFS_SIGNATURE_CHECK_PATCH": 0x6a2cd0,
+            "DEBUG_RIF_PATCH_1": 0x6309f0,
+            "DEBUG_RIF_PATCH_2": 0x630a10,
+            "DEBUG_SETTINGS_ERROR_PATCH_1": 0x4d8657,
+            "DEBUG_SETTINGS_ERROR_PATCH_2": 0x4d94e1,
+        },
+        "exploit": {0x73a6a0: 0x73a5a0},
+    },
 }
 
 
@@ -232,7 +285,7 @@ def kernel_text_patches(version, installer, libps4):
     def value(table, name):
         key = (version, name)
 
-        if key not in table:
+        if not table.get(key):
             fail(f"{version}: K{version}_{name} is missing")
 
         return table[key]
@@ -468,6 +521,41 @@ def apply_verified_exploit_offsets(table):
         table[version] = patches
 
 
+def add_ported_firmwares(tables, installer, libps4, exploit_fixes):
+    for version, port in PORTED_FIRMWARES.items():
+        base = port["base"]
+
+        if version in tables:
+            print(f"{version}: ps4-hen has its own offsets, port skipped")
+            continue
+
+        if base not in tables:
+            fail(f"{version}: the offsets of {base} it is based on are missing")
+
+        for name in port["offsets"]:
+            need(tables[base], name, base)
+
+        for name in port["installer"]:
+            if (base, name) not in installer:
+                fail(f"{base}: K{base}_{name} is missing from installer/include/offsets.h")
+
+        for offset in port["exploit"]:
+            if offset not in dict(exploit_fixes[base]):
+                fail(f"{version}: exploit patch {hexv(offset)} is no longer in the {base} block")
+
+        tables[version] = tables[base] | port["offsets"]
+
+        for (source, name), value in list(installer.items()):
+            if source == base:
+                installer[version, name] = port["installer"].get(name, value)
+
+        for name in LIBPS4_KERNEL:
+            if (version, name) not in libps4:
+                fail(f"{version}: K{version}_{name} is missing")
+
+        exploit_fixes[version] = [(port["exploit"].get(offset, offset), data) for offset, data in exploit_fixes[base]]
+
+
 def write_exploit_fixes(path, table):
     lines = ["/* Generated from ps4-hen installer/source/kpayloads.c. */", ""]
 
@@ -514,7 +602,7 @@ def firmware_entry(version, offsets, installer, symbols):
     def installer_value(name):
         key = (version, name)
 
-        if key not in installer:
+        if not installer.get(key):
             fail(f"{version}: K{version}_{name} is missing from installer/include/offsets.h")
 
         return installer[key]
@@ -580,19 +668,28 @@ def main():
     libps4 = read_libps4(libps4_dir / "libPS4" / "include" / "fw_defines.h")
     symbols = symbol_names()
     firmware, remote_play, parity = [], [], []
+    tables = {}
 
     for source in sources:
         version = int(source.stem)
-        offsets = read_offsets(source)
+        tables[version] = read_offsets(source)
 
-        apply_verified_offsets(version, offsets)
+        apply_verified_offsets(version, tables[version])
+
+    exploit_fixes = read_exploit_fixes(hen / "installer" / "source" / "kpayloads.c", set(versions))
+
+    add_ported_firmwares(tables, installer, libps4, exploit_fixes)
+
+    versions = sorted(tables)
+
+    for version in versions:
+        offsets = tables[version]
+
         apply_mtx_offsets(version, offsets)
 
         firmware.append(firmware_entry(version, offsets, installer, symbols))
         remote_play.append(remote_play_entry(version, offsets))
         parity.append(parity_entry(version, offsets))
-
-    exploit_fixes = read_exploit_fixes(hen / "installer" / "source" / "kpayloads.c", set(versions))
 
     for version in versions:
         text = kernel_text_patches(version, installer, libps4)
@@ -610,7 +707,7 @@ def main():
 
     write_exploit_fixes(output / "source" / "generated" / "exploit_fixes_table.inc", exploit_fixes)
 
-    print(f"{len(sources)} firmwares: {sources[0].stem} to {sources[-1].stem}")
+    print(f"{len(versions)} firmwares: {versions[0]} to {versions[-1]}")
 
 
 main()

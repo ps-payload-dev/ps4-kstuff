@@ -47,7 +47,7 @@ enum remoteplay_patch_state {
 };
 
 static const char *menu_jump(uint32_t version) {
-  if (version == 474)
+  if (version >= 473 && version <= 474)
     return "\xe9\x22\x02\x00\x00";
 
   if (version >= 500 && version <= 507)
