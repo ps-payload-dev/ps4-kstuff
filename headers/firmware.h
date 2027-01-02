@@ -21,11 +21,12 @@ along with this program; see the file COPYING. If not, see
 #include <stdint.h>
 
 #define KSTUFF_MAGIC UINT64_C(0x315546465554534b)
-#define KSTUFF_ABI 4
+#define KSTUFF_ABI 7
 #define KSTUFF_KERNEL_LIMIT 0x10000
-#define KSTUFF_CALL_COUNT 12
+#define KSTUFF_CALL_COUNT 29
 #define KSTUFF_PATCH_COUNT 3
 #define KSTUFF_SHELLCORE_COUNT 17
+#define KSTUFF_PMAP_NX_CODE 0x250c0b48
 
 struct kstuff_symbols {
   uint32_t XFAST_SYSCALL_addr;
@@ -74,6 +75,14 @@ struct kstuff_symbols {
   uint32_t proc_rwmem_addr;
   uint32_t proc_p_comm_offset;
   uint32_t proc_path_offset;
+  uint32_t proc_titleid_offset;
+  uint32_t proc_contentid_offset;
+  uint32_t thread_retval_offset;
+  uint32_t sceSblPfsKeymgrGenEKpfs_addr;
+  uint32_t sceSblPfsSetKey_addr;
+  uint32_t sceSblServiceCryptAsync_addr;
+  uint32_t segment_context;
+  uint32_t block_context;
 };
 
 struct kstuff_call_site {
@@ -92,11 +101,12 @@ struct kstuff_exploit_patch {
 };
 
 struct kstuff_firmware {
-  uint32_t version, pmap_protect, pmap_check, pmap_store;
+  uint32_t version, pmap_protect, pmap_check, pmap_store, storage;
   struct kstuff_symbols symbols;
   struct kstuff_call_site calls[KSTUFF_CALL_COUNT];
   struct kstuff_kernel_patch patches[KSTUFF_PATCH_COUNT];
   uint32_t shellcore[KSTUFF_SHELLCORE_COUNT];
+  uint32_t pmap_nx[2];
 };
 
 struct kstuff_header {

@@ -118,10 +118,18 @@ void kstuff_hen_parity(uint32_t version) {
   pid_t core = kstuff_find_pid("SceShellCore");
   uintptr_t core_base = core > 0 ? kernel_dynlib_mapbase_addr(core, 0) : 0;
   const uint32_t core_targets[] = {fw->psvr, fw->trophies, fw->screenshot};
-  const uint8_t core_bytes[][8] = {{0x31, 0xc0, 0xc3},
-                                   {0x31, 0xc0, 0xeb, 0x01},
-                                   {0xeb, 0x03}};
-  const uint8_t core_lengths[] = {3, 4, 2};
+  uint8_t core_bytes[][8] = {
+      {0x31, 0xc0, 0xc3}, {0x31, 0xc0, 0xeb, 0x01}, {0xeb, 0x03}};
+  uint8_t core_lengths[] = {3, 4, 2};
+
+  if (version >= 150 && version <= 176) {
+    static const uint8_t unsigned_trophies[] = {0xc6, 0x07, 0x00,
+                                                0x31, 0xc0, 0xc3};
+
+    memcpy(core_bytes[1], unsigned_trophies, sizeof(unsigned_trophies));
+    core_lengths[1] = sizeof(unsigned_trophies);
+  }
+
   unsigned core_done = apply(core, core_base, "SceShellCore", core_targets,
                              core_bytes, core_lengths, 3);
 
@@ -136,15 +144,18 @@ void kstuff_hen_parity(uint32_t version) {
   uint32_t handle = 0;
   uintptr_t sys_base = 0;
 
-  if (ui > 0 && !kernel_dynlib_handle(ui, "libkernel_sys.sprx", &handle))
+  const char *sys_name =
+      version < 400 ? "libkernel.sprx" : "libkernel_sys.sprx";
+
+  if (ui > 0 && !kernel_dynlib_handle(ui, sys_name, &handle))
     sys_base = kernel_dynlib_mapbase_addr(ui, handle);
 
   const uint32_t sys_targets[] = {fw->debug_menu, fw->store_mode};
   const uint8_t sys_bytes[][8] = {{0xb8, 0x01, 0x00, 0x00, 0x00, 0xc3},
                                   {0xb8, 0x01, 0x00, 0x00, 0x00, 0xc3}};
   const uint8_t sys_lengths[] = {6, 6};
-  unsigned sys_done = apply(ui, sys_base, "libkernel_sys", sys_targets,
-                            sys_bytes, sys_lengths, 2);
+  unsigned sys_done =
+      apply(ui, sys_base, sys_name, sys_targets, sys_bytes, sys_lengths, 2);
 
   block_updates();
 

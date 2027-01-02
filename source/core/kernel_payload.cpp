@@ -43,6 +43,9 @@ static int kernel_patches_ready(uintptr_t base, const kstuff_firmware &fw,
   for (const auto &patch : fw.patches) {
     uint8_t bytes[3];
 
+    if (!patch.offset)
+      continue;
+
     if (kernel_copyout(base + patch.offset, bytes, sizeof(bytes)))
       return -1;
 
@@ -68,6 +71,9 @@ static int check_calls(uintptr_t base, uintptr_t destination,
   for (size_t i = 0; i < KSTUFF_CALL_COUNT; ++i) {
     uint8_t bytes[5];
 
+    if (!fw.calls[i].offset)
+      continue;
+
     if (kernel_copyout(base + fw.calls[i].offset, bytes, sizeof(bytes)))
       return -1;
 
@@ -92,11 +98,32 @@ static int check_calls(uintptr_t base, uintptr_t destination,
   return 0;
 }
 
+static int call_count(const kstuff_firmware &fw) {
+  int count = 0;
+
+  for (const auto &call : fw.calls)
+    count += call.offset != 0;
+
+  return count;
+}
+
+static int patch_count(const kstuff_firmware &fw) {
+  int count = 0;
+
+  for (const auto &patch : fw.patches)
+    count += patch.offset != 0;
+
+  return count;
+}
+
 static int hooked_calls(uintptr_t base, const kstuff_firmware &fw) {
   int hooked = 0;
 
   for (const auto &call : fw.calls) {
     uint8_t bytes[5];
+
+    if (!call.offset)
+      continue;
 
     if (kernel_copyout(base + call.offset, bytes, sizeof(bytes)))
       return -1;
@@ -133,7 +160,24 @@ static void report_syscalls(uintptr_t base, const kstuff_firmware &fw,
              ready);
 }
 
-static int resident_storage(uintptr_t base, uintptr_t &destination) {
+static int resident_storage(uintptr_t base, const kstuff_firmware &fw,
+                            uintptr_t &destination) {
+  if (fw.storage) {
+    uint32_t magic = 0;
+
+    if (kernel_copyout(base + fw.storage, &magic, sizeof(magic)))
+      return -1;
+
+    if (magic != 0x1d3d154f) {
+      errno = ENOEXEC;
+      return -1;
+    }
+
+    destination = base + ((fw.storage + 0x3fff) & ~0x3fffu);
+
+    return 0;
+  }
+
   constexpr uint64_t file_base = UINT64_C(0xffffffff82200000);
   Elf64_Ehdr eh{};
 
@@ -200,7 +244,7 @@ static int resident_storage(uintptr_t base, uintptr_t &destination) {
 int kstuff_install_kernel_payload(uintptr_t base, const kstuff_firmware &fw) {
   uintptr_t destination = 0;
 
-  if (resident_storage(base, destination))
+  if (resident_storage(base, fw, destination))
     return -1;
 
   kstuff_header current{};
@@ -258,10 +302,10 @@ int kstuff_install_kernel_payload(uintptr_t base, const kstuff_firmware &fw) {
     return 0;
   }
 
-  if (hooked_calls(base, fw) == KSTUFF_CALL_COUNT) {
+  if (hooked_calls(base, fw) == call_count(fw)) {
     kstuff_log("[Kstuff] All %d FSELF/FPKG call sites are already hooked by "
                "another HEN; keeping its hooks\n",
-               KSTUFF_CALL_COUNT);
+               call_count(fw));
 
     return 0;
   }
@@ -279,10 +323,22 @@ int kstuff_install_kernel_payload(uintptr_t base, const kstuff_firmware &fw) {
 
   constexpr uint64_t file_base = UINT64_C(0xffffffff82200000);
 
-  if (relocation.r_offset < file_base ||
-      relocation.r_offset - file_base >= 0x4000000 ||
-      ELF64_R_TYPE(relocation.r_info) != R_X86_64_RELATIVE || pmap[0] != 0x75 ||
-      pmap[1] != 0x0f) {
+  bool stock =
+      fw.storage || (relocation.r_offset >= file_base &&
+                     relocation.r_offset - file_base < 0x4000000 &&
+                     ELF64_R_TYPE(relocation.r_info) == R_X86_64_RELATIVE);
+
+  for (uint32_t site : fw.pmap_nx) {
+    uint32_t code = 0;
+
+    if (site && kernel_copyout(base + site, &code, sizeof(code)))
+      return -1;
+
+    if (site && code != KSTUFF_PMAP_NX_CODE)
+      stock = false;
+  }
+
+  if (!stock || (pmap[0] != 0x75 && pmap[0] != 0x06) || pmap[1] != 0x0f) {
     kstuff_log("[Kstuff] Resident storage or pmap is not stock; installation "
                "declined\n");
     errno = EBUSY;
@@ -332,9 +388,9 @@ int kstuff_install_kernel_payload(uintptr_t base, const kstuff_firmware &fw) {
       kernel_patches_ready(base, fw, true))
     return -1;
 
-  kstuff_log(
-      "[Kstuff] Installed and verified 12 resident FSELF/FPKG hooks and 3 "
-      "kernel patches\n");
+  kstuff_log("[Kstuff] Installed and verified %d resident FSELF/FPKG hooks and "
+             "%d kernel patches\n",
+             call_count(fw), patch_count(fw));
   report_syscalls(base, fw, destination, payload.size());
 
   return 0;

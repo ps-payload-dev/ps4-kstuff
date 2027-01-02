@@ -31,11 +31,11 @@ along with this program; see the file COPYING. If not, see
 #define PROC_FD 0x48
 #define PROC_PID 0xb0
 #define PROC_DYNLIB 0x340
-#define PROC_TITLEID 0x390
-#define PROC_CONTENTID 0x3d4
+#define PROC_TITLEID (payload_header.firmware.symbols.proc_titleid_offset)
+#define PROC_CONTENTID (payload_header.firmware.symbols.proc_contentid_offset)
 
 #define THREAD_PROC 0x8
-#define THREAD_RETVAL 0x398
+#define THREAD_RETVAL (payload_header.firmware.symbols.thread_retval_offset)
 
 #define UCRED_UID 0x4
 #define UCRED_RUID 0x8
@@ -391,7 +391,7 @@ PAYLOAD_CODE static void app_version(struct thread *td, void *p, char *out,
                                      size_t out_size) {
   const char *titleid = (const char *)p + PROC_TITLEID;
 
-  if (!titleid[0])
+  if (!PROC_TITLEID || !titleid[0])
     return;
 
   uint8_t *buffer = malloc(SFO_LIMIT, M_TEMP, 2);
@@ -429,8 +429,14 @@ PAYLOAD_CODE static int proc_info(struct thread *td, void *p,
   info->pid = FIELD(int, p, PROC_PID);
   memcpy(info->name, proc_comm(p), 32);
   memcpy(info->path, proc_path(p), sizeof(info->path));
-  memcpy(info->titleid, (char *)p + PROC_TITLEID, sizeof(info->titleid));
-  memcpy(info->contentid, (char *)p + PROC_CONTENTID, sizeof(info->contentid));
+
+  if (PROC_TITLEID)
+    memcpy(info->titleid, (char *)p + PROC_TITLEID, sizeof(info->titleid));
+
+  if (PROC_CONTENTID)
+    memcpy(info->contentid, (char *)p + PROC_CONTENTID,
+           sizeof(info->contentid));
+
   app_version(td, p, info->version, sizeof(info->version));
 
   void *dynlib = FIELD(void *, p, PROC_DYNLIB);

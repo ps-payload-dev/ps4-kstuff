@@ -38,6 +38,9 @@ extern char *(*strstr)(const char *haystack, const char *needle)PAYLOAD_BSS;
 extern void *(*memcpy)(void *dst, const void *src, size_t len)PAYLOAD_BSS;
 extern size_t (*strlen)(const char *str) PAYLOAD_BSS;
 extern int (*printf)(const char *fmt, ...) PAYLOAD_BSS;
+extern int (*_sx_xlock)(struct sx *sx, int opts, const char *file,
+                        int line) PAYLOAD_BSS;
+extern int (*_sx_xunlock)(struct sx *sx) PAYLOAD_BSS;
 extern void (*_mtx_lock_flags)(struct mtx *mtx, int opts, const char *file,
                                int line) PAYLOAD_BSS;
 extern void (*_mtx_unlock_flags)(struct mtx *mtx, int opts, const char *file,
@@ -58,7 +61,9 @@ extern int (*sceSblAuthMgrSmIsLoadable2)(
 extern int (*_sceSblAuthMgrGetSelfInfo)(struct self_context *ctx,
                                         struct self_ex_info **info) PAYLOAD_BSS;
 extern void (*_sceSblAuthMgrSmStart)(void **) PAYLOAD_BSS;
-extern int (*sceSblAuthMgrVerifyHeader)(struct self_context *ctx) PAYLOAD_BSS;
+extern int (*sceSblAuthMgrVerifyHeader)(
+    struct self_context *ctx, uint64_t unused1, uint64_t unused2,
+    uint64_t unused3, struct self_auth_info *auth_info) PAYLOAD_BSS;
 
 static const uint8_t s_auth_info_for_exec[] PAYLOAD_RDATA = {
     0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x31, 0x00, 0x00, 0x00, 0x00,
@@ -104,7 +109,10 @@ PAYLOAD_CODE vm_offset_t sceSblDriverGpuVaToCpuVa(vm_offset_t gpu_va,
   if (!gpu_va)
     return 0;
 
-  _mtx_lock_flags(SBL_DRIVER_MAPPED_PAGES_MTX, 0, 0, 0);
+  if (payload_header.firmware.version < 170)
+    _sx_xlock((struct sx *)SBL_DRIVER_MAPPED_PAGES_MTX, 0, 0, 0);
+  else
+    _mtx_lock_flags(SBL_DRIVER_MAPPED_PAGES_MTX, 0, 0, 0);
 
   entry = *SBL_DRIVER_MAPPED_PAGES;
 
@@ -118,9 +126,39 @@ PAYLOAD_CODE vm_offset_t sceSblDriverGpuVaToCpuVa(vm_offset_t gpu_va,
     cpu_va = entry->cpu_va;
   }
 
-  _mtx_unlock_flags(SBL_DRIVER_MAPPED_PAGES_MTX, 0, 0, 0);
+  if (payload_header.firmware.version < 170)
+    _sx_xunlock((struct sx *)SBL_DRIVER_MAPPED_PAGES_MTX);
+  else
+    _mtx_unlock_flags(SBL_DRIVER_MAPPED_PAGES_MTX, 0, 0, 0);
 
   return cpu_va;
+}
+
+PAYLOAD_CODE static int get_self_info(struct self_context *ctx,
+                                      struct self_ex_info **info) {
+  struct self_header *hdr = (struct self_header *)ctx->header;
+  size_t entries_size, elf_size;
+
+  if (_sceSblAuthMgrGetSelfInfo_addr)
+    return _sceSblAuthMgrGetSelfInfo(ctx, info);
+
+  if (ctx->format != SELF_FORMAT_SELF)
+    return -35;
+
+  entries_size = sizeof(*hdr) + sizeof(struct self_entry) * hdr->num_entries;
+
+  if (hdr->header_size < entries_size + sizeof(struct elf64_ehdr))
+    return -37;
+
+  elf_size = ((struct elf64_ehdr *)(ctx->header + entries_size))->phnum * 0x38;
+  elf_size = (sizeof(struct elf64_ehdr) + elf_size + 0xf) & ~(size_t)0xf;
+
+  if (hdr->header_size < entries_size + elf_size + sizeof(**info))
+    return -37;
+
+  *info = (struct self_ex_info *)(ctx->header + entries_size + elf_size);
+
+  return 0;
 }
 
 PAYLOAD_CODE static inline int
@@ -148,7 +186,7 @@ PAYLOAD_CODE static inline int is_fake_self(struct self_context *ctx) {
   struct self_ex_info *ex_info;
 
   if (ctx && ctx->format == SELF_FORMAT_SELF) {
-    if (_sceSblAuthMgrGetSelfInfo(ctx, &ex_info))
+    if (get_self_info(ctx, &ex_info))
       return 0;
 
     return ex_info->ptype == SELF_PTYPE_FAKE;
@@ -213,7 +251,7 @@ build_self_auth_info_fake(struct self_context *ctx,
     goto error;
   }
 
-  result = _sceSblAuthMgrGetSelfInfo(ctx, &ex_info);
+  result = get_self_info(ctx, &ex_info);
 
   if (result)
     goto error;
@@ -260,7 +298,9 @@ error:
   return result;
 }
 
-PAYLOAD_CODE static inline int auth_self_header(struct self_context *ctx) {
+PAYLOAD_CODE static inline int
+auth_self_header(struct self_context *ctx, uint64_t unused1, uint64_t unused2,
+                 uint64_t unused3, struct self_auth_info *auth_info) {
   struct self_header *hdr;
   unsigned int old_total_header_size, new_total_header_size;
   int old_format;
@@ -291,7 +331,8 @@ PAYLOAD_CODE static inline int auth_self_header(struct self_context *ctx) {
     ctx->format = SELF_FORMAT_SELF;
     ctx->total_header_size = new_total_header_size;
 
-    result = sceSblAuthMgrVerifyHeader(ctx);
+    result =
+        sceSblAuthMgrVerifyHeader(ctx, unused1, unused2, unused3, auth_info);
 
     memcpy(ctx->header, tmp, new_total_header_size);
     ctx->format = old_format;
@@ -299,7 +340,8 @@ PAYLOAD_CODE static inline int auth_self_header(struct self_context *ctx) {
 
     dealloc(tmp);
   } else {
-    result = sceSblAuthMgrVerifyHeader(ctx);
+    result =
+        sceSblAuthMgrVerifyHeader(ctx, unused1, unused2, unused3, auth_info);
   }
 
 error:
@@ -317,18 +359,19 @@ my_sceSblAuthMgrIsLoadable2(struct self_context *ctx,
                                       new_auth_info);
 }
 
-PAYLOAD_CODE int my_sceSblAuthMgrVerifyHeader(struct self_context *ctx) {
+PAYLOAD_CODE int
+my_sceSblAuthMgrVerifyHeader(struct self_context *ctx, uint64_t unused1,
+                             uint64_t unused2, uint64_t unused3,
+                             struct self_auth_info *auth_info) {
   void *dummy;
 
   _sceSblAuthMgrSmStart(&dummy);
-  return auth_self_header(ctx);
+  return auth_self_header(ctx, unused1, unused2, unused3, auth_info);
 }
 
-PAYLOAD_CODE int my_sceSblAuthMgrSmLoadSelfSegment__sceSblServiceMailbox(
-    unsigned long service_id, uint8_t *request, void *response) {
-  uint8_t *frame = (uint8_t *)__builtin_frame_address(1);
-  struct self_context *ctx = *(struct self_context **)(frame - 0x08);
-
+PAYLOAD_CODE static int load_self_segment(struct self_context *ctx,
+                                          unsigned long service_id,
+                                          uint8_t *request, void *response) {
   int is_unsigned = ctx && is_fake_self(ctx);
 
   if (is_unsigned) {
@@ -339,11 +382,9 @@ PAYLOAD_CODE int my_sceSblAuthMgrSmLoadSelfSegment__sceSblServiceMailbox(
   return sceSblServiceMailbox(service_id, request, response);
 }
 
-PAYLOAD_CODE int my_sceSblAuthMgrSmLoadSelfBlock__sceSblServiceMailbox(
-    unsigned long service_id, uint8_t *request, void *response) {
-  uint8_t *frame = (uint8_t *)__builtin_frame_address(1);
-  struct self_context *ctx = *(struct self_context **)(frame - 0x08);
-
+PAYLOAD_CODE static int load_self_block(struct self_context *ctx,
+                                        unsigned long service_id,
+                                        uint8_t *request, void *response) {
   vm_offset_t segment_data_gpu_va = *(unsigned long *)(request + 0x08);
   vm_offset_t cur_data_gpu_va = *(unsigned long *)(request + 0x50);
   vm_offset_t cur_data2_gpu_va = *(unsigned long *)(request + 0x58);
@@ -390,6 +431,64 @@ PAYLOAD_CODE int my_sceSblAuthMgrSmLoadSelfBlock__sceSblServiceMailbox(
   }
 
   return result;
+}
+
+PAYLOAD_CODE int my_sceSblAuthMgrSmLoadSelfSegment__sceSblServiceMailbox(
+    unsigned long service_id, uint8_t *request, void *response) {
+  uint8_t *frame = (uint8_t *)__builtin_frame_address(1);
+
+  return load_self_segment(*(struct self_context **)(frame - 0x08), service_id,
+                           request, response);
+}
+
+PAYLOAD_CODE int my_sceSblAuthMgrSmLoadSelfBlock__sceSblServiceMailbox(
+    unsigned long service_id, uint8_t *request, void *response) {
+  uint8_t *frame = (uint8_t *)__builtin_frame_address(1);
+
+  return load_self_block(*(struct self_context **)(frame - 0x08), service_id,
+                         request, response);
+}
+
+PAYLOAD_CODE __attribute__((used)) int
+load_self_segment_from(unsigned long service_id, uint8_t *request,
+                       void *response, struct self_context **registers) {
+  return load_self_segment(
+      registers[payload_header.firmware.symbols.segment_context], service_id,
+      request, response);
+}
+
+PAYLOAD_CODE __attribute__((used)) int
+load_self_block_from(unsigned long service_id, uint8_t *request, void *response,
+                     struct self_context **registers) {
+  return load_self_block(
+      registers[payload_header.firmware.symbols.block_context], service_id,
+      request, response);
+}
+
+#define PASS_SAVED_REGISTERS(handler)                                          \
+  __asm__("push rbp\n\t"                                                       \
+          "mov rbp, rsp\n\t"                                                   \
+          "push rax\n\t"                                                       \
+          "push r15\n\t"                                                       \
+          "push r14\n\t"                                                       \
+          "push r13\n\t"                                                       \
+          "push r12\n\t"                                                       \
+          "push rbx\n\t"                                                       \
+          "mov rcx, rsp\n\t"                                                   \
+          "call " handler "\n\t"                                               \
+          "leave\n\t"                                                          \
+          "ret")
+
+PAYLOAD_CODE __attribute__((naked)) int
+my_sceSblAuthMgrSmLoadSelfSegment_registers(unsigned long service_id,
+                                            uint8_t *request, void *response) {
+  PASS_SAVED_REGISTERS("load_self_segment_from");
+}
+
+PAYLOAD_CODE __attribute__((naked)) int
+my_sceSblAuthMgrSmLoadSelfBlock_registers(unsigned long service_id,
+                                          uint8_t *request, void *response) {
+  PASS_SAVED_REGISTERS("load_self_block_from");
 }
 
 PAYLOAD_CODE int

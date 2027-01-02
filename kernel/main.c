@@ -79,13 +79,18 @@ int (*sceSblAuthMgrSmIsLoadable2)(
 int (*_sceSblAuthMgrGetSelfInfo)(struct self_context *ctx,
                                  struct self_ex_info **info) PAYLOAD_BSS;
 void (*_sceSblAuthMgrSmStart)(void **) PAYLOAD_BSS;
-int (*sceSblAuthMgrVerifyHeader)(struct self_context *ctx) PAYLOAD_BSS;
+int (*sceSblAuthMgrVerifyHeader)(struct self_context *ctx, uint64_t unused1,
+                                 uint64_t unused2, uint64_t unused3,
+                                 struct self_auth_info *auth_info) PAYLOAD_BSS;
 
 extern int
 my_sceSblAuthMgrIsLoadable2(struct self_context *ctx,
                             struct self_auth_info *old_auth_info, int path_id,
                             struct self_auth_info *new_auth_info) PAYLOAD_CODE;
-extern int my_sceSblAuthMgrVerifyHeader(struct self_context *ctx) PAYLOAD_CODE;
+extern int
+my_sceSblAuthMgrVerifyHeader(struct self_context *ctx, uint64_t unused1,
+                             uint64_t unused2, uint64_t unused3,
+                             struct self_auth_info *auth_info) PAYLOAD_CODE;
 extern int my_sceSblAuthMgrSmLoadSelfSegment__sceSblServiceMailbox(
     unsigned long service_id, uint8_t *request, void *response) PAYLOAD_CODE;
 extern int my_sceSblAuthMgrSmLoadSelfBlock__sceSblServiceMailbox(
@@ -130,6 +135,29 @@ extern int my_mountpfs__sceSblPfsSetKeys(
     unsigned int pubkey_ver, unsigned int key_ver, struct pfs_header *hdr,
     size_t hdr_size, unsigned int type, unsigned int finalized,
     unsigned int is_disc) PAYLOAD_CODE;
+
+struct ekpfs_blob;
+
+int (*sceSblPfsKeymgrGenEKpfs)(struct ekpfs_blob *blob) PAYLOAD_BSS;
+int (*sceSblPfsSetKey)(uint32_t *ekh, uint32_t *skh, uint8_t *key, uint8_t *iv,
+                       int mode, int unused, uint8_t disc_flag) PAYLOAD_BSS;
+int (*sceSblServiceCryptAsync)(struct ccp_req *request) PAYLOAD_BSS;
+
+extern int my_sceSblAuthMgrSmLoadSelfSegment_registers(
+    unsigned long service_id, uint8_t *request, void *response) PAYLOAD_CODE;
+extern int my_sceSblAuthMgrSmLoadSelfBlock_registers(
+    unsigned long service_id, uint8_t *request, void *response) PAYLOAD_CODE;
+extern int
+my_sceSblKeymgrSmCallfunc_npdrm_decrypt_isolated_rif__sceSblServiceMailbox(
+    unsigned long service_id, uint8_t *request, void *response) PAYLOAD_CODE;
+extern int my_sceSblPfsKeymgrIoctl__sceSblPfsKeymgrGenEKpfs(
+    struct ekpfs_blob *blob) PAYLOAD_CODE;
+extern int my_pfs_sbl_init__sceSblPfsSetKey(uint32_t *ekh, uint32_t *skh,
+                                            uint8_t *key, uint8_t *iv, int mode,
+                                            int unused,
+                                            uint8_t disc_flag) PAYLOAD_CODE;
+extern int
+my_pfs_crypto__sceSblServiceCryptAsync(struct ccp_req *request) PAYLOAD_CODE;
 
 #define resolve(name) name = (void *)(kernbase + name##_addr)
 
@@ -183,6 +211,10 @@ PAYLOAD_CODE void resolve_kdlsym() {
   resolve(AesCbcCfb128Decrypt);
   resolve(Sha256Hmac);
   resolve(proc_rwmem);
+
+  resolve(sceSblPfsKeymgrGenEKpfs);
+  resolve(sceSblPfsSetKey);
+  resolve(sceSblServiceCryptAsync);
 }
 
 extern int my_sceSblKeymgrInvalidateKey__sx_xlock(struct sx *, int,
@@ -201,6 +233,9 @@ PAYLOAD_CODE int kstuff_kernel_start(void) {
     const uint8_t *p = (void *)(base + payload_header.firmware.calls[i].offset);
     int32_t rel;
 
+    if (!payload_header.firmware.calls[i].offset)
+      continue;
+
     memcpy(&rel, p + 1, sizeof(rel));
 
     if (*p != 0xe8 || (uint64_t)(p + 5 + rel) !=
@@ -214,6 +249,9 @@ PAYLOAD_CODE int kstuff_kernel_start(void) {
     const uint8_t *p =
         (void *)(base + payload_header.firmware.patches[i].offset);
 
+    if (!payload_header.firmware.patches[i].offset)
+      continue;
+
     if (memcmp(p, payload_header.firmware.patches[i].bytes, 3) &&
         !(p[0] == 0x55 && p[1] == 0x48 && p[2] == 0x89))
       return 22;
@@ -225,6 +263,9 @@ PAYLOAD_CODE int kstuff_kernel_start(void) {
   writeCr0(cr0 & ~X86_CR0_WP);
 
   for (unsigned i = 0; i < KSTUFF_CALL_COUNT; ++i) {
+    if (!payload_header.firmware.calls[i].offset)
+      continue;
+
     uint64_t target = (uint64_t)&payload_header + payload_header.handlers[i];
     int32_t rel = target - (base + payload_header.firmware.calls[i].offset + 5);
 
@@ -235,8 +276,9 @@ PAYLOAD_CODE int kstuff_kernel_start(void) {
   for (unsigned i = 0; i < sizeof(payload_header.firmware.patches) /
                                sizeof(*payload_header.firmware.patches);
        ++i)
-    memcpy((void *)(base + payload_header.firmware.patches[i].offset),
-           payload_header.firmware.patches[i].bytes, 3);
+    if (payload_header.firmware.patches[i].offset)
+      memcpy((void *)(base + payload_header.firmware.patches[i].offset),
+             payload_header.firmware.patches[i].bytes, 3);
 
   kstuff_install_syscalls();
 
@@ -266,5 +308,23 @@ struct kstuff_header payload_header PAYLOAD_HEADER = {
             (uintptr_t)my_sceSblKeymgrInvalidateKey__sx_xlock,
             (uintptr_t)my_mountpfs__sceSblPfsSetKeys,
             (uintptr_t)my_mountpfs__sceSblPfsSetKeys,
+            (uintptr_t)my_sceSblAuthMgrSmLoadSelfSegment_registers,
+            (uintptr_t)my_sceSblAuthMgrSmLoadSelfBlock_registers,
+            (uintptr_t)
+                my_sceSblKeymgrSmCallfunc_npdrm_decrypt_isolated_rif__sceSblServiceMailbox,
+            (uintptr_t)my_sceSblPfsKeymgrIoctl__sceSblPfsKeymgrGenEKpfs,
+            (uintptr_t)my_sceSblPfsKeymgrIoctl__sceSblPfsKeymgrGenEKpfs,
+            (uintptr_t)my_pfs_sbl_init__sceSblPfsSetKey,
+            (uintptr_t)my_pfs_sbl_init__sceSblPfsSetKey,
+            (uintptr_t)my_pfs_crypto__sceSblServiceCryptAsync,
+            (uintptr_t)my_pfs_crypto__sceSblServiceCryptAsync,
+            (uintptr_t)my_pfs_crypto__sceSblServiceCryptAsync,
+            (uintptr_t)my_pfs_crypto__sceSblServiceCryptAsync,
+            (uintptr_t)my_pfs_crypto__sceSblServiceCryptAsync,
+            (uintptr_t)my_pfs_crypto__sceSblServiceCryptAsync,
+            (uintptr_t)my_pfs_crypto__sceSblServiceCryptAsync,
+            (uintptr_t)my_sceSblAuthMgrVerifyHeader,
+            (uintptr_t)my_sceSblAuthMgrVerifyHeader,
+            (uintptr_t)my_sceSblAuthMgrVerifyHeader,
         },
 };

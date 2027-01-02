@@ -75,6 +75,37 @@ extern int (*sceSblKeymgrSetKeyForPfs)(union sbl_key_desc *key,
 extern int (*sceSblKeymgrCleartKey)(uint32_t kh) PAYLOAD_BSS;
 extern int (*sceSblKeymgrSmCallfunc)(union keymgr_payload *payload) PAYLOAD_BSS;
 
+struct ekpfs_blob {
+  uint8_t ekpfs[EKPFS_SIZE];
+  uint8_t eekpfs[EEKPFS_SIZE];
+  struct ekc eekc;
+  uint32_t key_ver;
+  uint32_t pubkey_ver;
+  uint32_t type;
+  uint32_t finalized;
+  uint32_t is_disc;
+  uint32_t pad;
+};
+
+struct pfs_handle_key {
+  uint8_t key[PFS_FINAL_KEY_SIZE];
+  uint8_t seed[PFS_SEED_SIZE];
+};
+
+extern int (*memcmp)(const void *ptr1, const void *ptr2,
+                     size_t num) PAYLOAD_BSS;
+extern int (*sceSblServiceMailbox)(
+    unsigned long service_id, uint8_t request[SBL_MSG_SERVICE_MAILBOX_MAX_SIZE],
+    void *response) PAYLOAD_BSS;
+extern int (*sceSblPfsKeymgrGenEKpfs)(struct ekpfs_blob *blob) PAYLOAD_BSS;
+extern int (*sceSblPfsSetKey)(uint32_t *ekh, uint32_t *skh, uint8_t *key,
+                              uint8_t *iv, int mode, int unused,
+                              uint8_t disc_flag) PAYLOAD_BSS;
+extern int (*sceSblServiceCryptAsync)(struct ccp_req *request) PAYLOAD_BSS;
+
+static struct fake_key_desc fake_keys[MAX_FAKE_KEYS] PAYLOAD_BSS;
+static uint32_t fake_key_count PAYLOAD_BSS;
+
 extern vm_offset_t
 sceSblDriverGpuVaToCpuVa(vm_offset_t gpu_va,
                          size_t *num_page_groups) PAYLOAD_CODE;
@@ -258,6 +289,37 @@ done:
   return ret;
 }
 
+PAYLOAD_CODE static int decrypt_fake_eekpfs(uint8_t *eekpfs, uint8_t *out,
+                                            size_t out_size) {
+  struct thread *td = curthread();
+  struct rsa_buffer in_data;
+  struct rsa_buffer out_data;
+  struct rsa_key key;
+  int ret;
+
+  memset(&in_data, 0, sizeof(in_data));
+  in_data.ptr = eekpfs;
+  in_data.size = EEKPFS_SIZE;
+
+  memset(&out_data, 0, sizeof(out_data));
+  out_data.ptr = out;
+  out_data.size = out_size;
+
+  memset(&key, 0, sizeof(key));
+  key.p = (uint8_t *)s_ypkg_p;
+  key.q = (uint8_t *)s_ypkg_q;
+  key.dmp1 = (uint8_t *)s_ypkg_dmp1;
+  key.dmq1 = (uint8_t *)s_ypkg_dmq1;
+  key.iqmp = (uint8_t *)s_ypkg_iqmp;
+
+  fpu_kern_enter(td, FPU_CTX, 0);
+  ret = RsaesPkcs1v15Dec2048CRT(&out_data, &in_data, &key);
+
+  fpu_kern_leave(td, FPU_CTX);
+
+  return ret;
+}
+
 PAYLOAD_CODE int
 my_mountpfs__sceSblPfsSetKeys(uint32_t *ekh, uint32_t *skh, uint8_t *eekpfs,
                               struct ekc *eekc, unsigned int pubkey_ver,
@@ -265,9 +327,6 @@ my_mountpfs__sceSblPfsSetKeys(uint32_t *ekh, uint32_t *skh, uint8_t *eekpfs,
                               size_t hdr_size, unsigned int type,
                               unsigned int finalized, unsigned int is_disc) {
   struct thread *td;
-  struct rsa_buffer in_data;
-  struct rsa_buffer out_data;
-  struct rsa_key key;
   uint8_t ekpfs[EKPFS_SIZE];
   uint8_t iv[16];
   union sbl_key_desc enc_key_desc;
@@ -279,27 +338,8 @@ my_mountpfs__sceSblPfsSetKeys(uint32_t *ekh, uint32_t *skh, uint8_t *eekpfs,
 
   if (ret) {
     if (!finalized) {
-      memset(&in_data, 0, sizeof(in_data));
-      in_data.ptr = eekpfs;
-      in_data.size = EEKPFS_SIZE;
-
-      memset(&out_data, 0, sizeof(out_data));
-      out_data.ptr = ekpfs;
-      out_data.size = EKPFS_SIZE;
-
-      memset(&key, 0, sizeof(key));
-      key.p = (uint8_t *)s_ypkg_p;
-      key.q = (uint8_t *)s_ypkg_q;
-      key.dmp1 = (uint8_t *)s_ypkg_dmp1;
-      key.dmq1 = (uint8_t *)s_ypkg_dmq1;
-      key.iqmp = (uint8_t *)s_ypkg_iqmp;
-
       td = curthread();
-
-      fpu_kern_enter(td, FPU_CTX, 0);
-      ret = RsaesPkcs1v15Dec2048CRT(&out_data, &in_data, &key);
-
-      fpu_kern_leave(td, FPU_CTX);
+      ret = decrypt_fake_eekpfs(eekpfs, ekpfs, sizeof(ekpfs));
 
       if (ret) {
         ret = orig_ret;
@@ -469,17 +509,145 @@ err:
 PAYLOAD_CODE static inline struct sbl_key_rbtree_entry *
 sceSblKeymgrGetKey(unsigned int handle) {
   struct sbl_key_rbtree_entry *entry = *SBL_KEYMGR_KEY_RBTREE;
+  size_t moved = payload_header.firmware.version < 150 ? 8 : 0;
 
   while (entry) {
     if (entry->handle < handle)
-      entry = entry->right;
+      entry =
+          *(struct sbl_key_rbtree_entry **)((uint8_t *)&entry->right - moved);
     else if (entry->handle > handle)
-      entry = entry->left;
+      entry =
+          *(struct sbl_key_rbtree_entry **)((uint8_t *)&entry->left - moved);
     else if (entry->handle == handle)
       return entry;
   }
 
   return NULL;
+}
+
+PAYLOAD_CODE static struct pfs_handle_key *get_handle_key(uint32_t handle) {
+  uint8_t *entry = (uint8_t *)sceSblKeymgrGetKey(handle);
+
+  if (!entry)
+    return NULL;
+
+  return (
+      struct pfs_handle_key *)(entry +
+                               (payload_header.firmware.version < 300 ? 6 : 8));
+}
+
+PAYLOAD_CODE static int is_fake_key(const uint8_t *key) {
+  for (unsigned i = 0; i < MAX_FAKE_KEYS; ++i)
+    if (__atomic_load_n(&fake_keys[i].occupied, __ATOMIC_ACQUIRE) &&
+        !memcmp(fake_keys[i].key, key, sizeof(fake_keys[i].key)))
+      return 1;
+
+  return 0;
+}
+
+PAYLOAD_CODE static void remember_fake_key(const uint8_t *key) {
+  if (is_fake_key(key))
+    return;
+
+  struct fake_key_desc *slot =
+      &fake_keys[__atomic_fetch_add(&fake_key_count, 1, __ATOMIC_RELAXED) %
+                 MAX_FAKE_KEYS];
+
+  __atomic_store_n(&slot->occupied, 0, __ATOMIC_RELEASE);
+  memcpy(slot->key, key, sizeof(slot->key));
+  __atomic_store_n(&slot->occupied, 1, __ATOMIC_RELEASE);
+}
+
+PAYLOAD_CODE static int is_finalized(const struct ekpfs_blob *blob) {
+  return payload_header.firmware.version < 300 ? (uint8_t)(blob->type >> 8)
+                                               : blob->finalized;
+}
+
+PAYLOAD_CODE int
+my_sceSblPfsKeymgrIoctl__sceSblPfsKeymgrGenEKpfs(struct ekpfs_blob *blob) {
+  uint8_t ekpfs[EEKPFS_SIZE];
+  int ret = sceSblPfsKeymgrGenEKpfs(blob);
+
+  if (!ret || is_finalized(blob) ||
+      decrypt_fake_eekpfs(blob->eekpfs, ekpfs, sizeof(ekpfs)))
+    return ret;
+
+  memcpy(blob->ekpfs, ekpfs, sizeof(blob->ekpfs));
+  remember_fake_key(blob->ekpfs);
+
+  return 0;
+}
+
+PAYLOAD_CODE int my_pfs_sbl_init__sceSblPfsSetKey(uint32_t *ekh, uint32_t *skh,
+                                                  uint8_t *key, uint8_t *iv,
+                                                  int mode, int unused,
+                                                  uint8_t disc_flag) {
+  int ret = sceSblPfsSetKey(ekh, skh, key, iv, mode, unused, disc_flag);
+  struct pfs_handle_key *entry;
+
+  if (!is_fake_key(key))
+    return ret;
+
+  entry = get_handle_key(*ekh);
+
+  if (entry) {
+    pfs_generate_enc_key(key, iv, entry->key);
+    memcpy(entry->seed, s_fake_key_seed, sizeof(entry->seed));
+  }
+
+  entry = get_handle_key(*skh);
+
+  if (entry) {
+    pfs_generate_sign_key(key, iv, entry->key);
+    memcpy(entry->seed, s_fake_key_seed, sizeof(entry->seed));
+  }
+
+  return ret;
+}
+
+PAYLOAD_CODE static void use_plain_fake_key(union ccp_op *op) {
+  unsigned int type = CCP_OP(op->common.cmd);
+
+  if (!(op->common.cmd & CCP_USE_KEY_HANDLE) ||
+      (type != CCP_OP_XTS && type != CCP_OP_HMAC))
+    return;
+
+  uint8_t *key = op->buf + (type == CCP_OP_XTS ? 0x28 : 0x40);
+  const struct pfs_handle_key *entry = get_handle_key(*(uint32_t *)key);
+
+  if (!entry || memcmp(entry->seed, s_fake_key_seed, sizeof(entry->seed)))
+    return;
+
+  for (unsigned i = 0; i < sizeof(entry->key); ++i)
+    key[i] = entry->key[type == CCP_OP_XTS ? sizeof(entry->key) - i - 1 : i];
+
+  op->common.cmd &= ~CCP_USE_KEY_HANDLE;
+}
+
+PAYLOAD_CODE int
+my_pfs_crypto__sceSblServiceCryptAsync(struct ccp_req *request) {
+  struct ccp_msg *msg;
+
+  TAILQ_FOREACH(msg, &request->msgs, next) { use_plain_fake_key(&msg->op); }
+
+  return sceSblServiceCryptAsync(request);
+}
+
+PAYLOAD_CODE int
+my_sceSblKeymgrSmCallfunc_npdrm_decrypt_isolated_rif__sceSblServiceMailbox(
+    unsigned long service_id, uint8_t *request, void *response) {
+  union keymgr_payload *reply = response;
+  union keymgr_request *rif = (union keymgr_request *)sceSblDriverGpuVaToCpuVa(
+      ((union keymgr_payload *)request)->data, NULL);
+  int ret = sceSblServiceMailbox(service_id, request, response);
+
+  if ((ret || reply->status) && rif && rif->decrypt_rif.type == 0x200) {
+    reply->status =
+        npdrm_decrypt_debug_rif(rif->decrypt_rif.type, rif->decrypt_rif.data);
+    ret = 0;
+  }
+
+  return ret;
 }
 
 PAYLOAD_CODE int my_sceSblKeymgrInvalidateKey__sx_xlock(struct sx *sx, int opts,

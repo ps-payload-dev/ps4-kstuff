@@ -47,7 +47,25 @@ enum remoteplay_patch_state {
 };
 
 static const char *menu_jump(uint32_t version) {
-  if (version >= 473 && version <= 474)
+  if (version < 150)
+    return "\xe9\x3d\x01\x00\x00";
+
+  if (version < 170)
+    return "\xe9\x72\x01\x00\x00";
+
+  if (version < 200)
+    return "\xe9\x7d\x01\x00\x00";
+
+  if (version >= 200 && version <= 204)
+    return "\xe9\x25\x02\x00\x00";
+
+  if (version >= 250 && version <= 315)
+    return "\xe9\xfc\x01\x00\x00";
+
+  if (version >= 350 && version <= 407)
+    return "\xe9\x64\x02\x00\x00";
+
+  if (version >= 450 && version <= 474)
     return "\xe9\x22\x02\x00\x00";
 
   if (version >= 500 && version <= 507)
@@ -158,14 +176,18 @@ void kstuff_remote_play(uint32_t version) {
     if (entry.version == version)
       fw = &entry;
 
-  if (!fw || !fw->menu || !fw->flag || !fw->branch) {
+  if (!fw || !fw->menu || (version >= 200 && !fw->flag) ||
+      (version >= 150 && !fw->branch)) {
     kstuff_log("[RemotePlay] No patches known for firmware %u.%02u\n",
                version / 100, version % 100);
     return;
   }
 
   const remoteplay_patch menu =
-      make(fw->menu, 5, "\xbf\0\0\0\0", "\xff\0\0\0\0", menu_jump(version));
+      version < 200 ? make(fw->menu, 5, "\x49\x8b\x45\x10\0",
+                           "\xff\xff\xff\xff\0", menu_jump(version))
+                    : make(fw->menu, 5, "\xbf\0\0\0\0", "\xff\0\0\0\0",
+                           menu_jump(version));
   pid_t shellui = kstuff_find_pid("SceShellUI");
   uint32_t handle = 0;
   uintptr_t app = 0;
@@ -178,16 +200,25 @@ void kstuff_remote_play(uint32_t version) {
 
   unsigned menu_ready = apply(shellui, app, &menu, 1, "SceShellUI");
 
-  const remoteplay_patch service[] = {
-      make(fw->flag, 1, "\0", "\xff", "\x01"),
-      make(fw->branch, 2, "\x48\x8d", "\xfb\xff", "\xeb\x1e"),
-  };
+  remoteplay_patch service[2];
+  unsigned service_count = 0;
+
+  if (version >= 200) {
+    service[service_count++] = make(fw->flag, 1, "\0", "\xff", "\x01");
+    service[service_count++] =
+        make(fw->branch, 2, "\x48\x8d", "\xfb\xff",
+             version >= 250 && version <= 257 ? "\xeb\x25" : "\xeb\x1e");
+  } else if (version >= 150) {
+    service[service_count++] = make(fw->branch, 2, "\xc7\x45", "\xff\xff",
+                                    version < 170 ? "\xeb\x7e" : "\xeb\x6a");
+  }
 
   pid_t daemon = kstuff_find_pid("SceRemotePlay");
   uintptr_t executable = daemon > 0 ? kernel_dynlib_mapbase_addr(daemon, 0) : 0;
-  unsigned service_ready =
-      apply(daemon, executable, service, 2, "SceRemotePlay");
+  unsigned service_ready = service_count ? apply(daemon, executable, service,
+                                                 service_count, "SceRemotePlay")
+                                         : 0;
 
-  kstuff_log("[RemotePlay] Menu patch %u of 1, service patches %u of 2\n",
-             menu_ready, service_ready);
+  kstuff_log("[RemotePlay] Menu patch %u of 1, service patches %u of %u\n",
+             menu_ready, service_ready, service_count);
 }

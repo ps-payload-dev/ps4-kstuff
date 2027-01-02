@@ -1,7 +1,7 @@
 # ps4-kstuff
 A library of patches for PS4 derived from the work of [PS4-HEN](https://github.com/Scene-Collective/ps4-hen) by [Scene Collective](https://github.com/Scene-Collective)
 
-Installs the FSELF/FPKG kernel hooks and kernel patches, patches SceShellCore so packages and system versions are accepted, enables the kernel crash log, applies the Remote Play patches, and applies the ps4-hen PSVR, debug trophies, screenshot, debug settings menu and CreateUserForIDU patches, the kernel patches (UART, copyin, copyout, copyinstr, setlogin, debug settings errors, directory depth limit, mmap and ASLR) and update blocking. The firmwares in `source/generated/firmware_table.inc` are supported (4.73 to 14.05 at the moment); anything else is left untouched.
+Installs the FSELF/FPKG kernel hooks and kernel patches, patches SceShellCore so packages and system versions are accepted, enables the kernel crash log, applies the Remote Play patches, and applies the ps4-hen PSVR, debug trophies, screenshot, debug settings menu and CreateUserForIDU patches, the kernel patches (UART, copyin, copyout, copyinstr, setlogin, debug settings errors, directory depth limit, mmap and ASLR) and update blocking. The firmwares in `source/generated/firmware_table.inc` are supported (1.05 to 14.05 at the moment); anything else is left untouched. CreateUserForIDU is unverified on 13.52 and 14.00.
 
 ## Layout
 
@@ -87,7 +87,8 @@ write in the installer's `exploit_fixes()` from `installer/source/kpayloads.c`
 into `source/generated/`. The two kernel mutex functions are not in ps4-hen, so a
 new firmware also needs its entry in `MTX_OFFSETS` in `tools/generate_tables.py`.
 Firmwares ps4-hen does not have, such as 4.73, are listed in `PORTED_FIRMWARES` in
-the same file and are built from the firmware they are based on.
+the same file and are built from the firmware they are based on. The ones below
+4.70 are listed in full in `tools/older_firmwares.json`.
 The script stops before changing anything if required offsets,
 installer values or `exploit_fixes()` records are missing or have an unrecognized
 form. `kstuff_apply()` runs the ps4-hen cleanup patches before installing the

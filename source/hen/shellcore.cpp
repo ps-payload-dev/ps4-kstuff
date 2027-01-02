@@ -41,6 +41,9 @@ static std::vector<shellcore_patch> patch_set(const kstuff_firmware &fw) {
                  const char *mask, const char *replacement) {
     shellcore_patch p{};
 
+    if (!fw.shellcore[index])
+      return;
+
     p.offset = fw.shellcore[index];
     p.size = size;
     memcpy(p.original, original, size);
@@ -64,7 +67,11 @@ static std::vector<shellcore_patch> patch_set(const kstuff_firmware &fw) {
   if (fw.version >= 500 && fw.version <= 904)
     add(13, 2, "\x0f\x80", "\xff\xf0", "\x90\xe9");
 
-  add(14, 1, "\x70", "\xf0", "\xeb");
+  if (fw.version < 150)
+    add(14, 2, "\x0f\x80", "\xff\xf0", "\x90\xe9");
+  else
+    add(14, 1, "\x70", "\xf0", "\xeb");
+
   add(15, 1, "\x70", "\xf0", "\xeb");
   add(16, 4, "\x55\x48\x89\xe5", "\xff\xff\xff\xff", "\x48\x31\xc0\xc3");
 
